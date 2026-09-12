@@ -1108,3 +1108,95 @@ The finding underneath both of these: measuring the rule that was asked for
 is not the same claim as fixing what the report actually needed fixed. The
 two turned out to be different bars, and clearing the first one silently
 suggested the second was already cleared too.
+
+## `short_close`'s degenerate selector, checked against the corpus (2026-09-12)
+
+A prior session confirmed a named mechanism: `shape.go`'s `last paragraph`
+selector reads `ps[len(ps)-1]`, which is the whole reply when no blank line
+splits it, so a one-block reply gets the closing-block ceiling applied to
+itself. Confirmed real on one 84-word example and logged rather than fixed,
+because a mechanism firing once is not the same claim as a mechanism firing
+*wrong* — the open question was whether it produces bad verdicts in
+aggregate or just unusual ones.
+
+**The corpus**: `~/.claude/projects`, no size cap, 6,715-6,716 files —
+broader and less curated than either of this repo's own runs (2,477/10,256,
+or 17,551-turn), so not rate-comparable to them directly; file count drifts
+slightly between the two probes below because the corpus is live machine
+activity, not a fixed snapshot.
+
+852 of 6,647 single-block replies (12.8%) fail the 55-word ceiling; 7,742 of
+37,770 multi-block replies (20.5%) fail it on their actual last paragraph.
+Read twelve of the single-block hits by hand: five were structured
+session-handoff dumps (`CWD:` / `TASK:` / `RESUME:` fields, no blank lines
+by construction, 124-165 words) from other projects' own handoff
+conventions — not the prose `short_close` was built to judge, but nothing
+about them reads as a short close either, so not wrongly flagged. The other
+seven were genuine single-paragraph prose, 56-128 words, and none reads as a
+bloated restatement — just a dense single block with a fact or decision at
+the end.
+
+That raised the real question: the 55-word ceiling was calibrated on
+**extracted closing blocks of multi-paragraph replies** — is it even the
+right number to hold a **whole single-block reply** to, or does firing on
+one just mean the ceiling was built for a different, longer population?
+Measured both populations' own length distribution directly:
+
+| population | n | median | p85 | p90 | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| single-block whole reply | 6,649 | 20 | 51 | 62 | 76 |
+| multi-block closing block | 37,772 | 32 | 63 | 73 | 89 |
+
+Single-block replies run shorter at every percentile, not longer. The
+ceiling this repo already ships (55, roughly p85 of the population
+`short_close` was measured on) lands at almost exactly the 85th percentile
+of the single-block population too — there is no second population needing
+its own number; the two distributions differ but the shipped one happens to
+cut both at close to the same place.
+
+**Not a bug.** The mechanism is real — the selector does degenerate — but
+degenerating doesn't produce a wrong verdict: it applies the same
+percentile-calibrated ceiling to a population that clears it about as often
+as the one the ceiling was measured on. No code change.
+
+## `cleft_emphasis`: measured and cut (2026-09-12)
+
+`FEEDBACK-no-rule-for-cleft-fronting-2026-09-08.md` proposed a rule for
+cleft-sentence emphasis — `"X is what Y"`, `"it is X that Y"`, `"what Y did
+was X"` — sourced from the same Wikipedia "Signs of AI writing" list `flip`,
+`labelled_opening`, `clause_symmetry`, and `repeated_opening` came from, on
+one example: *"measurement is what drew that line"* collapses to
+*"measurement drew that line"*, same clause count, no fronting, so the cleft
+was read as adding weight rather than meaning.
+
+Measured all three named surface forms against a 44,580-turn corpus (same
+source as above, one run):
+
+| form | hits | per 1k turns |
+| --- | ---: | ---: |
+| pseudo-cleft (`X is what Y`) | 2,041 | 45.8 |
+| it-cleft (`it is`/`was X that Y`, extraposition adjectives filtered) | 141 | 3.2 |
+| reverse pseudo-cleft (`what Y did was X`) | 9 | 0.2 |
+
+Read fifteen samples each of the first two (the third's raw count is too
+small to read anything into). None of the thirty read as padding. They read
+as causal or definitional attribution — naming which of several candidates
+is the actual cause: *"the sibling's independent fd scan is what disproved
+it"*, *"CLAUDE.md is what actually loads every session"*, *"it was aimed at
+code that was never going in the hook"*. Every one of these collapses to a
+plain declarative with the same clause count, by the feedback file's own
+test — *"the sibling's fd scan disproved it"* loses nothing either. That
+collapsibility is not a property that separates padding from legitimate
+emphasis; it is the definition of a cleft sentence, which is a paraphrase of
+a simpler one by construction. The seed example does not stand out from
+this sample — it reads as the same construction three hundred neighbors
+would also produce.
+
+**Cut.** Unlike `trailing_hedge`, narrowing here never surfaced a second,
+rarer sub-shape underneath a common, mostly-legitimate one — every subtype
+read the same way at every rate, from 0.2 to 45.8 per 1k. The source page's
+tell is plausibly real for encyclopedia prose, a formal and padding-prone
+register; it doesn't transfer to a technical, causal-attribution-heavy
+register where the same syntax is doing real work.
+`FEEDBACK-no-rule-for-cleft-fronting-2026-09-08.md` is resolved by this
+measurement.

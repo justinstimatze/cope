@@ -351,24 +351,25 @@ func paragraphs(redacted string) []string {
 		if p == "" || listItemHead.MatchString(p) || tableRow.MatchString(p) || strings.HasPrefix(p, "#") {
 			continue
 		}
-		if len(words(p)) < 12 {
-			// A caption sitting directly above a list is one unit to a reader
-			// even though it is two blocks to paraSplit — a bold label naming
-			// what the list is about is the normal shape of a doc, not a
-			// fragment. It borrows the list's length rather than the list's
-			// text: what a shape rule sees is still just the caption's own
-			// prose, never the list items.
-			if i+1 >= len(raw) {
-				continue
-			}
-			next := strings.TrimSpace(raw[i+1])
-			if !listItemHead.MatchString(next) || len(words(p))+len(words(next)) < 12 {
-				continue
-			}
+		if len(words(p)) < 12 && !captionAboveList(p, raw, i) {
+			continue
 		}
 		out = append(out, p)
 	}
 	return out
+}
+
+// captionAboveList reports whether p, a block under paragraphs' word floor,
+// is a caption sitting directly above a list — one unit to a reader even
+// though it is two blocks to paraSplit. It borrows the list's length rather
+// than the list's text: what a shape rule sees is still just the caption's
+// own prose, never the list items.
+func captionAboveList(p string, raw []string, i int) bool {
+	if i+1 >= len(raw) {
+		return false
+	}
+	next := strings.TrimSpace(raw[i+1])
+	return listItemHead.MatchString(next) && len(words(p))+len(words(next)) >= 12
 }
 
 // LabelledOpening flags a paragraph whose first sentence is a short fragment
