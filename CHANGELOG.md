@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.9.0 (2026-09-12) — markdown files get checked the moment they're written
+
+- **`--posttool`, a fourth hook: score a `.md` file the moment `Write` or
+  `Edit` lands on it.** The other three hooks all read the conversation;
+  nothing before this saw a file on disk unless somebody ran `--check` on it
+  by hand. Warn-only and stateless like `--pretool`, and scored in the same
+  external lane, for the same reason — a document has no reader who can
+  answer `continue`. Opt-in: `--setup --docs-hook` wires it, because unlike the
+  other three it is wired once in `~/.claude/settings.json` and then runs
+  inside every project a session opens afterward, not just the one that ran
+  `--setup`. A project names its own register with one line in
+  `.cope-docs-card` at its root — a card name or path, resolved exactly as
+  `--card` resolves one, or the literal value `off` to skip the project
+  outright. No file: the default is the card the install already writes
+  replies in, on the view that a docs check silent until a project opts in
+  defeats the reason to build it.
 
 - **`trailing_hedge`.** A sibling project traced a line no rule caught —
   *"Tier content lives in two places, both optional:"* — to a complete

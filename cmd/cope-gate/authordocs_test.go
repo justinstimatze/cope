@@ -174,7 +174,7 @@ func TestSettingsBlockNamesTheSameEventsSetupWires(t *testing.T) {
 	if err := json.Unmarshal([]byte(settingsJSON), &doc); err != nil {
 		t.Fatalf("the documented settings block does not parse: %v", err)
 	}
-	wired := setupHooks("cope-gate")
+	wired := setupHooks("cope-gate", false)
 	for event := range wired {
 		if _, ok := doc.Hooks[event]; !ok {
 			t.Errorf("--setup wires %s and the README block does not mention it", event)

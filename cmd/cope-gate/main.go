@@ -116,6 +116,8 @@ type options struct {
 	display     *bool
 	displayIn   *bool
 	pretool     *bool
+	postTool    *bool
+	docsHook    *bool
 	renderLane  *string
 	checkLane   *string
 	checkJSON   *bool
@@ -148,6 +150,8 @@ func registerFlags(fs *flag.FlagSet) *options {
 		renderArm:   fs.String("render-arm", "", "print the mid-session reminder one variant would inject, and exit"),
 		display:     fs.Bool("display", false, "MessageDisplay entry: rewrite what the reader sees, leaving the transcript alone"),
 		pretool:     fs.Bool("pretool", false, "PreToolUse entry: score the prose an external write is about to post, warn-only"),
+		postTool:    fs.Bool("posttool", false, "PostToolUse entry: score a .md file just written by Write or Edit, warn-only"),
+		docsHook:    fs.Bool("docs-hook", false, "with --setup, also wire the PostToolUse entry — off by default because it runs globally, in every project, the moment it is on"),
 		displayIn:   fs.Bool("display-preview", false, "read prose on stdin and print it as --display would rewrite it"),
 		renderFor:   fs.String("render-for", "", "comma-separated rule ids to render -render-arm against"),
 		renderLane:  fs.String("render-lane", "", "render -render-arm as the given lane sees it: interactive (default) or loop"),
@@ -207,13 +211,18 @@ func main() {
 		return
 	}
 
+	if *opt.postTool {
+		runPostTool(c, *minCV, *logPath)
+		return
+	}
+
 	if *opt.describe {
 		fmt.Print(c.Describe())
 		return
 	}
 
 	if *opt.setup {
-		os.Exit(runSetup(c, *opt.dryRun))
+		os.Exit(runSetup(c, *opt.dryRun, *opt.docsHook))
 	}
 
 	if *opt.outputStyle {

@@ -1,7 +1,8 @@
 package main
 
 // --setup does the install a reader would otherwise do by hand: emit the output
-// style, wire the three hooks, and say the one thing left to click.
+// style, wire the three always-on hooks (a fourth, opt-in with --docs-hook),
+// and say the one thing left to click.
 //
 // It edits ~/.claude/settings.json, which is the most invasive thing this
 // binary does. That file holds API keys, other tools' hooks and permission
@@ -46,6 +47,18 @@ func preToolMatcher() string {
 	return strings.Join(names, "|")
 }
 
+// docsHookMatcher is preToolMatcher's counterpart for the opt-in PostToolUse
+// entry, built from docsHookTools for the same reason: one list, so the
+// matcher and the covered set cannot drift.
+func docsHookMatcher() string {
+	names := make([]string, 0, len(docsHookTools))
+	for name := range docsHookTools {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, "|")
+}
+
 // setupHooks are the events worth wiring now that the card arrives as an output
 // style. SessionStart is deliberately absent: that was the card's old delivery
 // and it is the weakest slot available.
@@ -54,8 +67,15 @@ func preToolMatcher() string {
 // prose that leaves it — see cmd/cope-gate/pretool.go — and it is not async,
 // because a PreToolUse hook that returns after its tool call has run has
 // nothing left to add context to.
-func setupHooks(self string) map[string]any {
-	return map[string]any{
+//
+// PostToolUse is wired only when docsHook is true. Where the first three fire
+// inside the project that ran --setup, this one is wired at the same global
+// path (~/.claude/settings.json) and then runs inside every project a session
+// opens afterward — the one hook here whose blast radius outlives the install
+// that turned it on, which is the whole reason it needs asking for rather than
+// arriving with the rest. See cmd/cope-gate/docshook.go.
+func setupHooks(self string, docsHook bool) map[string]any {
+	hooks := map[string]any{
 		"Stop": []any{map[string]any{
 			"matcher": "",
 			"hooks": []any{map[string]any{
@@ -74,6 +94,15 @@ func setupHooks(self string) map[string]any {
 			}},
 		}},
 	}
+	if docsHook {
+		hooks["PostToolUse"] = []any{map[string]any{
+			"matcher": docsHookMatcher(),
+			"hooks": []any{map[string]any{
+				"type": "command", "command": self + " --posttool", "timeout": 10,
+			}},
+		}}
+	}
+	return hooks
 }
 
 // hasCopeHook reports whether an event's existing entries already run this
@@ -89,7 +118,7 @@ func hasCopeHook(existing any) bool {
 	return strings.Contains(string(b), "cope-gate")
 }
 
-func runSetup(c *scan.Card, dryRun bool) int {
+func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cope-gate: cannot resolve my own path: %v\n", err)
@@ -136,7 +165,7 @@ func runSetup(c *scan.Card, dryRun bool) int {
 		hooks = map[string]any{}
 	}
 	var added []string
-	for event, block := range setupHooks(self) {
+	for event, block := range setupHooks(self, docsHook) {
 		if hasCopeHook(hooks[event]) {
 			continue
 		}

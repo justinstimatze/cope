@@ -37,7 +37,7 @@ func TestSetupKeepsEverythingItDidNotComeFor(t *testing.T) {
 	}
 	t.Setenv("HOME", dir)
 
-	if rc := runSetup(&testCard, false); rc != 0 {
+	if rc := runSetup(&testCard, false, false); rc != 0 {
 		t.Fatalf("rc = %d", rc)
 	}
 	got := readSettings(t, path)
@@ -60,12 +60,12 @@ func TestSetupKeepsEverythingItDidNotComeFor(t *testing.T) {
 func TestSetupIsIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	if rc := runSetup(&testCard, false); rc != 0 {
+	if rc := runSetup(&testCard, false, false); rc != 0 {
 		t.Fatalf("first run rc = %d", rc)
 	}
 	path := filepath.Join(dir, ".claude", "settings.json")
 	first := readSettings(t, path)
-	if rc := runSetup(&testCard, false); rc != 0 {
+	if rc := runSetup(&testCard, false, false); rc != 0 {
 		t.Fatalf("second run rc = %d", rc)
 	}
 	second := readSettings(t, path)
@@ -91,7 +91,7 @@ func TestSetupRefusesAnUnparseableSettingsFile(t *testing.T) {
 	}
 	t.Setenv("HOME", dir)
 
-	if rc := runSetup(&testCard, false); rc == 0 {
+	if rc := runSetup(&testCard, false, false); rc == 0 {
 		t.Error("a broken settings file was reported as success")
 	}
 	after, _ := os.ReadFile(path)
@@ -106,7 +106,7 @@ func TestSetupWritesAnAbsoluteHookCommand(t *testing.T) {
 	// that silently does nothing.
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	if rc := runSetup(&testCard, false); rc != 0 {
+	if rc := runSetup(&testCard, false, false); rc != 0 {
 		t.Fatalf("rc = %d", rc)
 	}
 	got := readSettings(t, filepath.Join(dir, ".claude", "settings.json"))
@@ -128,11 +128,65 @@ func TestSetupWritesAnAbsoluteHookCommand(t *testing.T) {
 func TestSetupDryRunWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
-	if rc := runSetup(&testCard, true); rc != 0 {
+	if rc := runSetup(&testCard, true, false); rc != 0 {
 		t.Fatalf("rc = %d", rc)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude", "settings.json")); !os.IsNotExist(err) {
 		t.Error("--dry-run wrote the settings file")
+	}
+}
+
+func TestSetupWithoutDocsHookWiresOnlyTheThree(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if rc := runSetup(&testCard, false, false); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	got := readSettings(t, filepath.Join(dir, ".claude", "settings.json"))
+	hooks, _ := got["hooks"].(map[string]any)
+	if _, ok := hooks["PostToolUse"]; ok {
+		t.Error("--setup without --docs-hook wired PostToolUse anyway")
+	}
+	for _, event := range []string{"Stop", "UserPromptSubmit", "PreToolUse"} {
+		if _, ok := hooks[event]; !ok {
+			t.Errorf("%s missing from a plain --setup", event)
+		}
+	}
+}
+
+func TestSetupWithDocsHookWiresPostToolUse(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if rc := runSetup(&testCard, false, true); rc != 0 {
+		t.Fatalf("rc = %d", rc)
+	}
+	got := readSettings(t, filepath.Join(dir, ".claude", "settings.json"))
+	b, _ := json.Marshal(got["hooks"])
+	if !strings.Contains(string(b), "--posttool") {
+		t.Errorf("--docs-hook did not wire --posttool:\n%s", b)
+	}
+	if !strings.Contains(string(b), "Edit|Write") {
+		t.Errorf("PostToolUse matcher missing or wrong:\n%s", b)
+	}
+}
+
+func TestSetupDocsHookIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if rc := runSetup(&testCard, false, true); rc != 0 {
+		t.Fatalf("first run rc = %d", rc)
+	}
+	path := filepath.Join(dir, ".claude", "settings.json")
+	first := readSettings(t, path)
+	if rc := runSetup(&testCard, false, true); rc != 0 {
+		t.Fatalf("second run rc = %d", rc)
+	}
+	second := readSettings(t, path)
+
+	a, _ := json.Marshal(first)
+	b, _ := json.Marshal(second)
+	if string(a) != string(b) {
+		t.Error("a second --setup --docs-hook changed the file; the hook would be doubled")
 	}
 }
 
