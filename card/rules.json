@@ -100,6 +100,10 @@
     {
       "text": "Never opens under a heading by restating it. The heading has already given the topic, so the first sentence owes the reader the part the heading could not fit.",
       "when": "fact:rule_echoed_heading"
+    },
+    {
+      "text": "Never closes a complete sentence with a comma-appended \"both X\" / \"all X\" / \"each X\" tag that adds nothing the sentence did not already say. If the tag is naming a set that comes next, that is a preview and belongs; if it is restating what the sentence just established, cut it.",
+      "when": "fact:rule_trailing_hedge"
     }
   ],
   "quirks": [

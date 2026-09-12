@@ -51,6 +51,28 @@ func TestLabelledOpeningNeedsAFragmentNotJustABriefSentence(t *testing.T) {
 	}
 }
 
+// A sibling project traced its own reported line to this exact gap: a bold
+// caption above a list is two blocks to paraSplit — the caption under the
+// 12-word floor, the list caught by listItemHead — and each was dropped on
+// its own reason even though a reader takes them as one unit. Confirmed on
+// the real line before this test was written: cope-gate --check reported the
+// file clean until paragraphs() started borrowing the list's length.
+func TestParagraphsKeepsACaptionStandingAboveAList(t *testing.T) {
+	text := "Tier content lives in two places, both optional:\n\n" +
+		"- `~/.claude/model-tiers/` — global, every project\n" +
+		"- `<project>/.claude/model-tiers/` — this project only\n"
+	if v := TrailingHedge(text); len(v) == 0 {
+		t.Error("dropped a caption above a list instead of borrowing the list's length")
+	}
+
+	// A short paragraph with nothing list-shaped after it is still a
+	// fragment, not a caption, and stays dropped exactly as before.
+	orphan := "Both optional.\n\nSomething unrelated follows here, long enough on its own to clear the floor with room to spare."
+	if v := TrailingHedge(orphan); len(v) != 0 {
+		t.Errorf("a short paragraph with no following list should still be dropped: %+v", v)
+	}
+}
+
 func TestClauseSymmetrySkipsMarkdownLinkRuns(t *testing.T) {
 	links := "The most common is a banned-word list, and so on " +
 		"([one](https://example.com/aaa), [two](https://example.com/bbb)). " + filler()

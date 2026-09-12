@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **`trailing_hedge`.** A sibling project traced a line no rule caught —
+  *"Tier content lives in two places, both optional:"* — to a complete
+  clause with a comma-appended quantifier tag adding nothing the clause
+  didn't already have. The loose shape turned out to be this repo's most
+  common construction by a wide margin (40.5 per 1k), almost all of it a
+  legitimate list preview ("two bugs, both instructive:"); narrowed to a
+  closed clause with a tag carrying no finite verb of its own, it measures
+  7.35 per 1k across the full corpus — in `cross_turn_repeat`/`buried_decision`
+  range. `warn`, like every other shape rule; MEASUREMENTS.md has the two
+  definitions that were tried and rejected first, and the reasoning that
+  almost sank it on frequency alone before `flip`'s own precedent said
+  otherwise.
+
+- **`paragraphs()` no longer drops a caption standing above a list.** The
+  reported line was a bold caption over a bullet list — eight words on its
+  own, immediately followed by a block opening on `-` — and `paragraphs()`
+  dropped both halves, one for being under the twelve-word floor and one for
+  opening on a list marker, so `trailing_hedge` still missed the exact line
+  that asked for it even after shipping. Every shape rule sharing
+  `paragraphs()` had the same blind spot. A short block immediately followed
+  by a list now keeps its own text once the two together clear the floor.
+  Corpus-measured before shipping: small, explicable moves on every affected
+  rule, the largest a `paragraph_uniformity` decrease from counting a real
+  caption in the variance it was already computing.
+
 ## v0.7.0 (2026-09-04) — the list somebody else curated
 
 - **Three rules mined from Wikipedia's "Signs of AI writing."** Every rule

@@ -28,6 +28,7 @@ var RuleIDs = map[string]bool{
 	"echoed_heading":       true,
 	"repeated_opening":     true,
 	"fragment_run":         true,
+	"trailing_hedge":       true,
 }
 
 // GateDirective is one @gate line: a built-in rule this card is exempt from,

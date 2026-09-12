@@ -1018,3 +1018,93 @@ declined on purpose. `bold_label` banned the same bold mini-headings humanizer's
 decided a reply for this repo's reader, and it was deleted rather than tuned.
 Lifting em dashes, bold, emoji, title case or curly quotes back would re-add
 what a measurement took out, on the authority of an encyclopedia's house style.
+
+
+## `trailing_hedge`, and a wrong first call about frequency (2026-09-12)
+
+A sibling project flagged a line its own review missed: *"Tier content lives
+in two places, both optional:"* — a complete clause with a comma-appended
+predicate tag, no rule's gate fitting the shape. `labelled_opening` bails on a
+fragment head; `clause_symmetry` wants a length ratio and a shared content
+word neither side has. The request was for a new structural rule: a comma,
+then `both`/`all`/`each`/`neither`/`either` and a short tail, regardless of
+terminal punctuation.
+
+The loose shape alone hits **711 times across 17,551 turns** — 40.5 per 1k,
+higher than every rule this repo ships. Reading the sample, almost all of it
+is one construction: a count or a named set, followed by a shared predicate
+that previews what comes next — *"Two bugs, both instructive:"*, *"the exact
+four CI steps ... all pass"*, *"two clear run-stage issues, both diagnosable:
+(1) ..."*. That is not padding. It is exactly the compression this repo's own
+card asks for: state the set, state what is true of all of it, then list it.
+
+Narrowing the check to a closed clause (its own finite verb, its own
+complement — not a bare count) with a tag carrying no finite verb of its own,
+and excluding anything a colon previews, still leaves **151 hits, 8.6 per
+1k**. Reading that sample did not surface a clean second line between "shared
+predicate previewing an enumeration" and "predicate tag adding nothing" — a
+hit like *"the 1.75G is A, B, and C, all still present"* states the same
+already-named set with a shared predicate as the seed example does, and
+nobody would call it a tell. The seed line reads the same way once it is
+sitting beside three hundred others: a sentence naming two things, followed
+by what is true of both.
+
+**First call: not shipped, and that call was wrong.** "Too frequent to ban"
+was the reasoning, and it does not survive contact with this repo's own
+`flip` — 500.9 per 1k, the single most common rule here, shipped anyway
+because it runs `warn`, not `reject`, and the density/clustering layer this
+repo just built is exactly the mechanism for separating one ordinary
+instance from three in a paragraph. A rate is not a verdict when the rule
+has never been anything but advisory. The bar `trailing_hedge` was actually
+held to — a clean line with no legitimate use on either side — is a bar nothing
+this common clears, `flip` included, and it is not the bar this repo uses.
+
+**Shipped as `trailing_hedge`, `warn`, on the middle definition**: a closed
+clause (its own finite verb, a real complement — not a bare count) followed
+by a comma-appended tag with no finite verb of its own. The colon exclusion
+above is dropped — it would have excluded the seed line itself, which closes
+on a colon naming the two places just asserted. Run against the full corpus
+through the shipped path rather than the standalone probe above: **129 hits
+across 17,555 turns — 7.35 per 1k**, in the range of `cross_turn_repeat`
+(8.0) and just above `buried_decision` (7.4). The list-preview reading stays
+right — most of the loose shape's 711 hits are exactly that, and remain
+unflagged — but the fix for a common, mostly-legitimate construction already
+had a name in this file before this rule existed: warn honestly, measure the
+real rate, and let clustering do the part a threshold cannot.
+
+**Shipped, and it still missed the line that started this.** The sibling
+project rebuilt from the working tree and checked the actual README rather
+than taking the measurement's word for it: `cope-gate --check` still reported
+the file clean. `paragraphs()` (`scan.go`) drops any block under twelve
+words, and requires a block not to open on a list marker, before any shape
+rule ever sees it — and the real line is a bold caption standing alone above
+a bullet list, eight words on its own, immediately followed by a block that
+opens on `-`. Two blocks, two reasons, one dropped unit; every shape rule
+sharing `paragraphs()` (`labelled_opening`, `clause_symmetry`,
+`paragraph_uniformity`, `echoed_heading`, `repeated_opening`, `fragment_run`,
+now `trailing_hedge`) was equally blind to it. The twelve-word floor is tuned
+for a chat turn, where a fragment that short is usually a genuine fragment;
+a bold label naming what a list is about is the ordinary shape of a
+reference doc, not a fragment, and nothing distinguished the two.
+
+Fixed by having `paragraphs()` check the block immediately after a
+short one: if it opens on a list marker and the two together clear the
+floor, the caption is kept — as its own text, not merged with the list's —
+rather than dropped. Measured the corpus-wide effect before shipping it,
+same corpus, same tool, paragraphs()-with and paragraphs()-without:
+`labelled_opening` 12,923 → 13,048 (+0.97%, the same shape rule finding the
+same pattern it was already built for), `repeated_opening` 3,734 → 3,754
+(+0.54%), `fragment_run` 142 → 143, `echoed_heading` unchanged,
+`paragraph_uniformity` 1,505 → 1,319 (−12.4% — a short caption now counted
+in the variance calculation makes an otherwise-uniform reply read as less
+uniform, correctly). Every delta moves in the direction the fix explains
+and none of them is large. `trailing_hedge` itself: 129 → 131 across the
+full corpus — the pattern this fix targets is rare in chat-turn prose by
+design, common in doc-authoring prose by design, and the corpus here is
+overwhelmingly the former. Verified directly against the reported line:
+clean before the fix, one hit — `trailing_hedge` — after it.
+
+The finding underneath both of these: measuring the rule that was asked for
+is not the same claim as fixing what the report actually needed fixed. The
+two turned out to be different bars, and clearing the first one silently
+suggested the second was already cleared too.

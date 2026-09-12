@@ -103,7 +103,7 @@ func ruleClass(id string) string {
 	switch id {
 	case "bold_label", "labelled_opening", "paragraph_uniformity", "echoed_heading":
 		return "formatting"
-	case "flip", "clause_symmetry", "fragment_run":
+	case "flip", "clause_symmetry", "fragment_run", "trailing_hedge":
 		return "rhetoric"
 	case "dangling_end", "buried_decision", "ask_not_last", "forked_end":
 		return "ending"

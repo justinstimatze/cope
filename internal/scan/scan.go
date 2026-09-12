@@ -268,7 +268,73 @@ var (
 	ordinalHead = regexp.MustCompile(`(?i)^(first|second|third|fourth|fifth|next|finally|lastly)[,.:]`)
 	clauseSplit = regexp.MustCompile(`[;,]\s+`)
 	linkish     = regexp.MustCompile(`https?://|\]\(`)
+	trailingTag = regexp.MustCompile(`(?i),\s+(both|all|each|neither|either)\s+[a-z][a-z-]*(\s+[a-z][a-z-]*){0,2}\s*(\.|:|\n|$)`)
 )
+
+// TrailingHedge flags a complete clause — its own finite verb, its own
+// complement — with a short quantifier tag comma-appended to it that carries
+// no verb of its own: "the file lives in two places, both optional".
+//
+// A sibling project's own read named the trailing appositive as the tell.
+// Measured against the corpus before shipping, that reading turned out to be
+// half right: the tag itself is common and mostly legitimate — "two bugs,
+// both instructive:" previews an enumeration, which is the compression this
+// card asks for, not a hedge. What the clause/tag split does catch, at both
+// terminators, is the case the request actually found: a sentence that was
+// already complete on its own, carrying a quantified predicate that restates
+// rather than adds. MEASUREMENTS.md 2026-09-12 has the corpus reasoning and
+// the two definitions that were tried and rejected before this one.
+func TrailingHedge(text string) []Violation {
+	return trailingHedge(paragraphs(Redact(text)))
+}
+
+func trailingHedge(ps []string) []Violation {
+	var out []Violation
+	for _, p := range ps {
+		for _, loc := range trailingTag.FindAllStringSubmatchIndex(p, -1) {
+			commaIdx, tagEnd := loc[0], loc[1]
+			headStart := clauseBoundaryBefore(p, commaIdx)
+			head := strings.TrimSpace(p[headStart:commaIdx])
+			hw := words(head)
+			// A bare count ("two bugs") is a fragment, not a closed clause, and
+			// is the ordinary list-preview case this rule leaves alone.
+			if len(hw) < 4 || !hasFiniteVerb(hw) {
+				continue
+			}
+			// A tag with its own finite verb ("neither is breaking", "all
+			// pass") is a second coordinate clause, not a predicate parasitic
+			// on the first.
+			if hasFiniteVerb(words(p[commaIdx:tagEnd])) {
+				continue
+			}
+			out = append(out, Violation{
+				RuleID:  "trailing_hedge",
+				Action:  "warn",
+				Why:     "a complete clause with a short quantifier tag comma-appended to it, adding nothing the clause did not already have",
+				Matched: strings.TrimSpace(p[headStart:tagEnd]),
+			})
+		}
+	}
+	return out
+}
+
+// clauseBoundaryBefore is the nearest clause break before idx — a sentence
+// end, or an em dash or semicolon, whichever is closer. Without the second
+// pair a fragment sitting right before the tag ("...the problem — 280MB
+// combined, both justified") credits its finite verb to a distant earlier
+// clause instead of correctly reading "280MB combined" as the fragment it is.
+func clauseBoundaryBefore(s string, idx int) int {
+	headStart := 0
+	for _, sl := range sentenceEnd.FindAllStringIndex(s[:idx], -1) {
+		headStart = sl[1]
+	}
+	for _, sep := range []string{" — ", "; "} {
+		if i := strings.LastIndex(s[:idx], sep); i >= 0 && i+len(sep) > headStart {
+			headStart = i + len(sep)
+		}
+	}
+	return headStart
+}
 
 func words(s string) []string { return wordRe.FindAllString(s, -1) }
 
@@ -278,14 +344,27 @@ func words(s string) []string { return wordRe.FindAllString(s, -1) }
 // It takes text that has already been through Redact. Every rule needs the same
 // redacted string, and re-deriving it per rule ran Redact seven times per turn.
 func paragraphs(redacted string) []string {
+	raw := paraSplit.Split(redacted, -1)
 	var out []string
-	for _, p := range paraSplit.Split(redacted, -1) {
+	for i, p := range raw {
 		p = strings.TrimSpace(p)
 		if p == "" || listItemHead.MatchString(p) || tableRow.MatchString(p) || strings.HasPrefix(p, "#") {
 			continue
 		}
 		if len(words(p)) < 12 {
-			continue
+			// A caption sitting directly above a list is one unit to a reader
+			// even though it is two blocks to paraSplit — a bold label naming
+			// what the list is about is the normal shape of a doc, not a
+			// fragment. It borrows the list's length rather than the list's
+			// text: what a shape rule sees is still just the caption's own
+			// prose, never the list items.
+			if i+1 >= len(raw) {
+				continue
+			}
+			next := strings.TrimSpace(raw[i+1])
+			if !listItemHead.MatchString(next) || len(words(p))+len(words(next)) < 12 {
+				continue
+			}
 		}
 		out = append(out, p)
 	}
@@ -848,6 +927,7 @@ func shapes(redacted string, minCV float64) []Violation {
 	out = append(out, echoedHeading(redacted)...)
 	out = append(out, repeatedOpening(prose)...)
 	out = append(out, fragmentRun(prose)...)
+	out = append(out, trailingHedge(prose)...)
 	return out
 }
 

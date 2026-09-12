@@ -255,6 +255,7 @@ var shapeRules = []shapeFact{
 	{"echoed_heading", "structure", "", "a heading of two or more content words whose first sentence below repeats every one of them, spending a line to say what the heading already said"},
 	{"repeated_opening", "voicing", "", "three or more sentences in one reply opening on the same two words. cross_turn_repeat reads the session window for a construction reused across turns; this one reads a reply against itself, and two is left alone because two is a rhythm"},
 	{"fragment_run", "voicing", "", "three consecutive sentences of five words or fewer with no finite verb in any of them. One fragment is emphasis and this repo's own register is full of them; a run of three is the staccato blind judges read as generated. Neither clipped demo card trips it, so neither declines it; a card that wants the run says so with @gate"},
+	{"trailing_hedge", "voicing", "", "a complete clause with a short both/all/each/neither/either tag comma-appended to it, adding nothing the clause did not already have. A bare count before the tag is left alone — 'two bugs, both instructive:' previews an enumeration, which is the compression this card asks for, not a hedge"},
 }
 
 type shapeFact struct {

@@ -101,6 +101,51 @@ func TestTellsSurviveEveryLane(t *testing.T) {
 	}
 }
 
+// The request that started this rule: a complete clause with nothing left to
+// add, closed by a quantifier tag that only restates it.
+func TestTrailingHedge(t *testing.T) {
+	// A shape rule only ever sees a paragraph of twelve words or more —
+	// paragraphs() drops anything shorter, the same floor every other rule in
+	// this file runs under.
+	closed := "Reading the config on startup was the open question from the last review. " +
+		"Tier content lives in two places, both optional."
+	if !fires(TrailingHedge(closed), "trailing_hedge") {
+		t.Error("did not fire on a closed clause with a restating tag")
+	}
+}
+
+// A bare count before the tag previews an enumeration, which is the
+// compression this card asks for, not a hedge. Corpus measurement (see
+// MEASUREMENTS.md, 2026-09-12) found this the dominant use of the shape by a
+// wide margin, and a rule catching it would flag most technical writing.
+func TestTrailingHedgeLeavesListPreviewsAlone(t *testing.T) {
+	preview := "Two bugs, both instructive: the lock was never released, and the retry masked it."
+	if fires(TrailingHedge(preview), "trailing_hedge") {
+		t.Error("fired on a count previewing what follows")
+	}
+}
+
+// A tag with its own finite verb is a second coordinate clause, not a
+// predicate parasitic on the first — a different, unremarkable construction.
+func TestTrailingHedgeLeavesCoordinateClausesAlone(t *testing.T) {
+	coordinate := "The two items on the review agenda were the replay warning and the skill install. " +
+		"Both reports are user-visible, neither is breaking."
+	if fires(TrailingHedge(coordinate), "trailing_hedge") {
+		t.Error("fired on two independent clauses joined by a comma")
+	}
+}
+
+// A fragment sitting right before the tag must not borrow a finite verb from
+// a clause an em dash away — the earlier probe credited exactly this case
+// wrongly before clauseBoundaryBefore also broke on dashes and semicolons.
+func TestTrailingHedgeReadsTheNearestClauseBoundary(t *testing.T) {
+	fragment := "The two runners were flagged during the memory audit last week. " +
+		"So the two runners aren't the memory problem — 280MB combined, both justified."
+	if fires(TrailingHedge(fragment), "trailing_hedge") {
+		t.Error("fired on a fragment head that borrowed a verb from across an em dash")
+	}
+}
+
 func TestValidLane(t *testing.T) {
 	for _, ok := range []string{"", LaneInteractive, LaneLoop, LaneExternal} {
 		if err := ValidLane(ok); err != nil {
