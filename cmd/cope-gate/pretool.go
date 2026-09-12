@@ -46,7 +46,9 @@ package main
 //
 // It scores in the external lane, not the interactive one. See
 // scan.LaneExternal: four rules measure an ending for a reader who can answer
-// "continue", and a ticket has no such reader.
+// "continue", and a ticket has no such reader. A fifth, short_close, measures
+// a different absence — a short recap of a body the reader just read in the
+// same turn — and a ticket's closing sentence is not recapping anything either.
 
 import (
 	"encoding/json"

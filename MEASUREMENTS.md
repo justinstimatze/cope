@@ -1200,3 +1200,51 @@ register; it doesn't transfer to a technical, causal-attribution-heavy
 register where the same syntax is doing real work.
 `FEEDBACK-no-rule-for-cleft-fronting-2026-09-08.md` is resolved by this
 measurement.
+
+## `FEEDBACK-no-card-fits-reference-docs-2026-09-03.md`, finished (2026-09-12)
+
+That report ran `--check` over 107 tracked `.md` files in another project and
+found three rules presupposing a reply with a reader deciding what happens
+next — `short_close`, `ask_not_last`, `buried_decision` — firing 29 times on
+plain reference prose, plus a "small thing": no way to sweep a tree in one
+command. Three concrete asks followed: a density signal for `flip` so a
+reader isn't stuck reading all 114 hits to find the 7 real ones, a
+`spec`/`reference` card dropping the three reply-shaped rules, and
+`-json`/multi-path `--check`.
+
+**The density ask was already done** by the time this was checked again —
+`internal/scan/cluster.go`'s `Clusters()` quotes this file's own line
+("three in this paragraph... not 'here is a flip'") as the reason it exists.
+
+**The card ask turned out to be the wrong shape for what was actually
+needed.** `-check-lane external` already existed for exactly this genre —
+"prose that leaves the conversation" — and already dropped `ask_not_last`
+and `buried_decision` (and `dangling_end`/`forked_end` alongside them, which
+the report didn't measure but which share the identical premise: checked
+directly, both are silent on every doc this repo ships — `README.md`,
+`CHANGELOG.md`, `MEASUREMENTS.md`, every file under `demo/` — with the
+default card, so there was no evidence for touching them and none was).
+`short_close` was the one gap: it isn't a built-in the lane's filter can name
+by id, it's the shipped card's own `@shape` declaration, so nothing had ever
+taught the external lane to drop it. Confirmed directly against this
+repo's own `MEASUREMENTS.md` — `short_close` fired under the default lane
+on an entry closing with "narrowing here never surfaced a second," which is
+a document's own closing content, not a bloated reply summary — and stopped
+firing under `-check-lane external` after the fix.
+
+A dedicated `spec`/`reference` card would have needed its own copy of
+`flip`/`load_bearing`/`worth_noting` to keep the ask's "keeps flip" intact,
+and would have covered only itself rather than every card checking a
+document through the lane that already exists for the purpose. Fixing the
+lane instead means `cope-gate -check yourfile.md -check-lane external` — the
+stock card, no separate card to find or maintain — is the whole answer.
+
+**The small thing shipped too.** `--check` takes a comma-separated list and
+a `-json` mode; CHANGELOG.md has the shape. Comma-separated over a trailing
+positional argument specifically because Go's `flag` package stops parsing
+flags at the first bare word — `--check a.md b.md -json` would have silently
+folded `-json` into the path list rather than parsing it as a flag, which is
+exactly the kind of thing this rule's whole point is to catch.
+
+All three asks resolved; `FEEDBACK-no-card-fits-reference-docs-2026-09-03.md`
+removed.

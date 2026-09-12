@@ -328,7 +328,7 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 			{"SessionStart", "cope-gate --inject", "prints the card as prompt text. SUPERSEDED by the output style and off by default: it puts the card in one turn-zero message, which Claude Code buries as the conversation grows. Measured 2026-08-03, a card asking for a bolded label on every paragraph and an emoji on every heading produced, through this hook, prose indistinguishable from no card at all. It stays for anyone who wants the old delivery, and it stands down on its own when a cope output style is active"},
 			{"Stop", "cope-gate", "scores the reply just written and appends which rules fired to the session's rolling state, plus one record per violation to the log"},
 			{"UserPromptSubmit", "cope-gate --refresher", "reads the rolling state — not the violations log — and injects the card items gated on what has been firing, naming the counts. Falls back to the standing CONTINUE TEST when the session has no history yet, and stays quiet until the last injection has aged past --refresh-every"},
-			{"PreToolUse", "cope-gate --pretool", fmt.Sprintf("scores the description, body or content field an external write is about to post, matched against the Linear save tools named in the settings block. Warn-only: it returns additionalContext and never a permissionDecision, so the call goes through and the model learns what the prose scored. It writes no session state, and it scores in the external lane, which drops %s", strings.Join(scan.NeedsAnswerableReader(), ", "))},
+			{"PreToolUse", "cope-gate --pretool", fmt.Sprintf("scores the description, body or content field an external write is about to post, matched against the Linear save tools named in the settings block. Warn-only: it returns additionalContext and never a permissionDecision, so the call goes through and the model learns what the prose scored. It writes no session state, and it scores in the external lane, which drops %s", strings.Join(append(scan.NeedsAnswerableReader(), "short_close"), ", "))},
 		},
 		SettingsJSON: settingsJSON,
 		StyleInstall: styleInstallFact{
@@ -781,36 +781,92 @@ card it documents is the argument against the card.
 	return b.String()
 }
 
-// runCheck scores a prose file, or stdin when path is "-". It exists so the
-// repo's own documentation goes through the gate that reads every reply;
-// --backfill only understands transcript JSONL.
-//
-// The lane is a parameter because the caller is not always a person reading the
-// output. A tool drafting a ticket and re-checking its own revisions wants the
-// same lane the PreToolUse hook scores in, or it spends the loop chasing the
-// four ending rules that lane drops — and a convergence loop that chases hits
-// the real hook would never report does not converge on anything.
-func runCheck(c *scan.Card, path string, minCV float64, logPath, lane string) {
-	var (
-		raw []byte
-		err error
-	)
-	if path == "-" {
-		raw, err = os.ReadFile("/dev/stdin")
-	} else {
-		raw, err = os.ReadFile(path)
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "cope-gate: %v\n", err)
-		os.Exit(1)
-	}
+// checkResult is one file's --json line. A field absent from the prose report
+// (Clean) is included here because a JSON reader has no blank line and no
+// "clean" word to key off of — the prose format's two shapes need to become
+// one shape a program can branch on without parsing English.
+type checkResult struct {
+	Path       string           `json:"path"`
+	Chars      int              `json:"chars"`
+	Clean      bool             `json:"clean"`
+	Violations []scan.Violation `json:"violations,omitempty"`
+	Clusters   []scan.Cluster   `json:"clusters,omitempty"`
+	Error      string           `json:"error,omitempty"`
+}
 
+// runCheck scores one or more prose files, or stdin when the only path is
+// "-", and exits 1 if any could not be read — the rest of the sweep still
+// runs. It exists so the repo's own documentation goes through the gate that
+// reads every reply; --backfill only understands transcript JSONL. Multiple
+// paths turn it into a corpus pass in one command: no shell loop, and with
+// --json no prose to parse back out either.
+//
+// The lane is a parameter because the caller is not always a person reading
+// the output. A tool drafting a ticket and re-checking its own revisions
+// wants the same lane the PreToolUse hook scores in, or it spends the loop
+// chasing the five ending rules that lane drops — and a convergence loop
+// that chases hits the real hook would never report does not converge on
+// anything.
+func runCheck(c *scan.Card, paths []string, minCV float64, logPath, lane string, asJSON bool) {
 	if err := scan.ValidLane(lane); err != nil {
 		fmt.Fprintf(os.Stderr, "cope-gate: %v\n", err)
 		os.Exit(1)
 	}
-	text := string(raw)
-	v := c.CheckLane(text, minCV, lane)
+	if len(paths) > 1 {
+		for _, p := range paths {
+			if p == "-" {
+				fmt.Fprintln(os.Stderr, "cope-gate: - (stdin) cannot be combined with other paths")
+				os.Exit(1)
+			}
+		}
+	}
+
+	enc := json.NewEncoder(os.Stdout)
+	readErr := false
+	for _, path := range paths {
+		var (
+			raw []byte
+			err error
+		)
+		if path == "-" {
+			raw, err = os.ReadFile("/dev/stdin")
+		} else {
+			raw, err = os.ReadFile(path)
+		}
+		if err != nil {
+			readErr = true
+			if asJSON {
+				enc.Encode(checkResult{Path: path, Error: err.Error()})
+			} else {
+				fmt.Fprintf(os.Stderr, "cope-gate: %v\n", err)
+			}
+			continue
+		}
+
+		text := string(raw)
+		v := c.CheckLane(text, minCV, lane)
+		if asJSON {
+			var clusters []scan.Cluster
+			if len(v) > 0 {
+				clusters = scan.Clusters(text, v, 2)
+			}
+			enc.Encode(checkResult{
+				Path: path, Chars: len(text), Clean: len(v) == 0,
+				Violations: v, Clusters: clusters,
+			})
+		} else {
+			printCheck(path, text, v)
+		}
+		logViolations(v, "check:"+path, logPath)
+	}
+	if readErr {
+		os.Exit(1)
+	}
+}
+
+// printCheck is --check's prose report for one file, unchanged from before
+// --json and multi-path existed.
+func printCheck(path, text string, v []scan.Violation) {
 	if len(v) == 0 {
 		fmt.Printf("%s: clean (%d chars)\n", path, len(text))
 		return
@@ -823,7 +879,6 @@ func runCheck(c *scan.Card, path string, minCV float64, logPath, lane string) {
 		}
 	}
 	fmt.Print(scan.ClusterLine(text, v))
-	logViolations(v, "check:"+path, logPath)
 }
 
 // lanes is the whole of the lane logic as the docs need to see it. Kept beside
@@ -848,10 +903,13 @@ var lanes = []laneFact{
 	{
 		Name:  "external",
 		When:  "the PreToolUse entry scores prose an external write is about to post, rather than a reply",
-		Drops: scan.NeedsAnswerableReader(),
+		Drops: append(scan.NeedsAnswerableReader(), "short_close"),
 		Because: "a ticket has a reader and no ending they can answer. It is read days later by somebody who was " +
-			"not in the session, which is the condition every rule that survives the drop was written for — so " +
-			"this lane swaps nothing in, where the loop lane swapped four for two",
+			"not in the session, which is the condition every rule that survives the drop was written for. " +
+			"short_close is the fifth and is not a built-in — it is the shipped card's own @shape rule — but its " +
+			"premise is the same mismatch one step narrower: a short recap of a body the reader just read in the " +
+			"same turn. A document's last section is real content, not a recap, so this lane drops it too. " +
+			"Nothing is swapped in, where the loop lane swapped four for two",
 	},
 }
 

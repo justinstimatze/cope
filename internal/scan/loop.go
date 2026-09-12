@@ -59,6 +59,27 @@ var needsAnswerableReader = map[string]bool{
 	"buried_decision": true,
 }
 
+// assumesConversationalClose is the one rule the external lane also drops
+// that needsAnswerableReader does not cover, because it is not a built-in:
+// short_close is the shipped card's own @shape declaration, and a card
+// naming a different rule for the same shape (readable_cold, in
+// card/demo/handoff.effigy) is not caught here — see CheckLane.
+//
+// "The close is one or two sentences" assumes the text is a reply recapping
+// a body the reader just read in the same turn. External prose has no such
+// turn: a reference document's last section is not a recap, it is a section,
+// the same distinction LaneExternal's own doc comment draws. Measured
+// directly against this repo's own MEASUREMENTS.md — short_close fired on an
+// entry closing with "narrowing here never surfaced a second," which is
+// exactly a document's closing content, not a bloated reply summary.
+//
+// Not extended to the loop lane: an unattended status report is still a
+// report, and its own close is still expected to stay short — recap-brevity
+// is not the property a ticket or a doc lacks.
+var assumesConversationalClose = map[string]bool{
+	"short_close": true,
+}
+
 // NeedsAnswerableReader is that set, sorted, for anything describing a lane
 // rather than running one. The docs prompt used to carry the list written out
 // by hand in two places and the count in a third, which is three copies of a
@@ -188,7 +209,8 @@ func loopAsk(ps []string) []Violation {
 // Interactive is Check unchanged, so nothing measured before this existed
 // changes meaning. The loop lane drops the four rules that assume a reader who
 // can answer and adds the two that assume one who cannot. The external lane
-// drops the same four and adds nothing — see LaneExternal.
+// drops the same four, plus short_close specifically
+// (assumesConversationalClose), and adds nothing — see LaneExternal.
 func (c *Card) CheckLane(text string, minCV float64, lane string) []Violation {
 	v := c.Check(text, minCV)
 	if lane != LaneLoop && lane != LaneExternal {
@@ -196,9 +218,13 @@ func (c *Card) CheckLane(text string, minCV float64, lane string) []Violation {
 	}
 	kept := v[:0]
 	for _, x := range v {
-		if !needsAnswerableReader[x.RuleID] {
-			kept = append(kept, x)
+		if needsAnswerableReader[x.RuleID] {
+			continue
 		}
+		if lane == LaneExternal && assumesConversationalClose[x.RuleID] {
+			continue
+		}
+		kept = append(kept, x)
 	}
 	if lane == LaneExternal {
 		// Allow runs again because the filter above can only remove, and a card

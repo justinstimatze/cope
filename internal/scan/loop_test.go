@@ -191,6 +191,29 @@ func TestExternalLaneDropsTheEndingRulesAndAddsNothing(t *testing.T) {
 	}
 }
 
+// short_close is not a built-in, so needsAnswerableReader cannot name it — a
+// card declares it with @shape, and the shipped card is the one that does.
+// Its own premise (a short recap of a body the reader just read) is exactly
+// the thing external prose lacks, the same way the four built-ins are.
+func TestExternalLaneDropsShortCloseSpecifically(t *testing.T) {
+	c := &Card{Shape: []string{
+		"short_close: last paragraph words <= 5 — the close is one or two sentences",
+	}}
+	longClose := "Rebased onto main and reran the suite, four packages green.\n\n" +
+		"This closing section runs well past five words on purpose, the way a " +
+		"document's last section is real content rather than a recap."
+
+	if !ruleSet(c.CheckLane(longClose, 0.35, "interactive"))["short_close"] {
+		t.Fatal("fixture no longer produces short_close in the interactive lane")
+	}
+	if ruleSet(c.CheckLane(longClose, 0.35, LaneExternal))["short_close"] {
+		t.Error("external lane kept a rule about recapping a turn nobody is having")
+	}
+	if !ruleSet(c.CheckLane(longClose, 0.35, LaneLoop))["short_close"] {
+		t.Error("loop lane dropped short_close, but an unattended report's own close is still expected to stay short")
+	}
+}
+
 // Everything the lane does NOT drop still has to fire, or the lane is an off
 // switch wearing a filter's name.
 func TestExternalLaneKeepsTheVoicingRules(t *testing.T) {

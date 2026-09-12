@@ -8,7 +8,10 @@ package scan
 // session around it, and who cannot answer "continue" because there is no turn
 // to continue. Four rules assume that reader and misfire here — see
 // needsAnswerableReader — and a scorer that flags dangling_end on every ticket
-// is a scorer nobody leaves switched on.
+// is a scorer nobody leaves switched on. short_close assumes something
+// narrower but just as absent: a recap of a body the reader just read in the
+// same turn. A document's last section is not that — see
+// assumesConversationalClose.
 //
 // Nothing is added in exchange. The loop lane swapped its four for two, because
 // an unattended report has a failure of its own to check. External prose does

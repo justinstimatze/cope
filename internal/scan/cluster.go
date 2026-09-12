@@ -25,14 +25,14 @@ import (
 // several rules or from one rule several times.
 type Cluster struct {
 	// Rules is the distinct rule ids that landed there, sorted.
-	Rules []string
+	Rules []string `json:"rules"`
 	// Counts is how many times each of them did.
-	Counts map[string]int
+	Counts map[string]int `json:"counts"`
 	// Repeated is the rule that landed min times or more on its own, empty
 	// when the paragraph qualified by breadth instead.
-	Repeated string
+	Repeated string `json:"repeated,omitempty"`
 	// Excerpt is the paragraph, flattened to one line.
-	Excerpt string
+	Excerpt string `json:"excerpt"`
 }
 
 // Clusters returns the paragraphs where at least min distinct rules landed, or

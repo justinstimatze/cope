@@ -27,6 +27,25 @@
   rule, the largest a `paragraph_uniformity` decrease from counting a real
   caption in the variance it was already computing.
 
+- **`--check-lane external` drops `short_close` too.** The lane already
+  dropped the four built-ins premised on a reader who can answer
+  (`ask_not_last`, `buried_decision`, `dangling_end`, `forked_end`); a report
+  from checking real documentation named a fifth in the same family —
+  `short_close`'s "the close is one or two sentences" assumes a recap of a
+  body the reader just read in the same turn, which a reference document's
+  last section is not. Verified against this repo's own `MEASUREMENTS.md`:
+  `short_close` fired on a closing entry under the default lane and stopped
+  firing under `-check-lane external`, with everything else unaffected.
+
+- **`--check` takes a comma-separated list of files and a `-json` mode.**
+  Sweeping a tree of docs used to mean a shell loop parsing prose back out;
+  `cope-gate -check a.md,b.md,c.md -json` prints one JSON object per file
+  (path, char count, violations, clusters) and exits 1 if any path failed to
+  read, without stopping the rest of the sweep. Comma-separated rather than
+  positional, matching `-render-for` — it also sidesteps a real footgun: Go's
+  `flag` package stops parsing at the first bare word, so a path taken as a
+  trailing argument would have silently swallowed any flag typed after it.
+
 ## v0.7.0 (2026-09-04) — the list somebody else curated
 
 - **Three rules mined from Wikipedia's "Signs of AI writing."** Every rule

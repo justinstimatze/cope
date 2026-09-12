@@ -118,6 +118,7 @@ type options struct {
 	pretool     *bool
 	renderLane  *string
 	checkLane   *string
+	checkJSON   *bool
 	cardSample  *string
 }
 
@@ -128,7 +129,7 @@ func registerFlags(fs *flag.FlagSet) *options {
 		listCards:   fs.Bool("cards", false, "list the installed cards with the aim each one states, and exit"),
 		logPath:     fs.String("log", defaultLogPath(), "append violations here; empty disables"),
 		backfill:    fs.String("backfill", "", "score every assistant turn in this transcript and exit"),
-		check:       fs.String("check", "", "score a prose file against the card and exit; - reads stdin"),
+		check:       fs.String("check", "", "score a prose file against the card and exit; - reads stdin; comma-separated for more than one"),
 		authorDoc:   fs.Bool("author-docs", false, "print a prompt for writing this repo's docs: the card, the introspected facts, the sections"),
 		inject:      fs.Bool("inject", false, "print the card as prompt text for a SessionStart hook"),
 		setup:       fs.Bool("setup", false, "emit the output style and wire the hooks, then print the one step left"),
@@ -151,6 +152,7 @@ func registerFlags(fs *flag.FlagSet) *options {
 		renderFor:   fs.String("render-for", "", "comma-separated rule ids to render -render-arm against"),
 		renderLane:  fs.String("render-lane", "", "render -render-arm as the given lane sees it: interactive (default) or loop"),
 		checkLane:   fs.String("check-lane", "", "score -check in the given lane: interactive (default), loop, or external"),
+		checkJSON:   fs.Bool("json", false, "with -check, print one JSON object per line instead of prose"),
 		cardSample:  fs.String("card-from-sample", "", "print a prompt for writing a card from this writing sample; - reads stdin"),
 	}
 }
@@ -258,7 +260,13 @@ func main() {
 	}
 
 	if *check != "" {
-		runCheck(c, *check, *minCV, *logPath, *opt.checkLane)
+		// Comma-separated, matching -render-for rather than inventing a
+		// second way to pass a list — this is also what keeps a sweep out of
+		// Go's flag package, which stops parsing flags at the first bare word
+		// and would silently swallow anything typed after a positional path
+		// as more paths.
+		paths := splitCommaList(*check)
+		runCheck(c, paths, *minCV, *logPath, *opt.checkLane, *opt.checkJSON)
 		return
 	}
 
@@ -806,10 +814,7 @@ func runRenderArm(c *scan.Card, arm, rules, lane string) {
 	// the rule against ending a loop by asking.
 	facts := (&state.Session{Lane: lane}).Facts("prompt", 0)
 	var observed []scan.Observation
-	for _, id := range strings.Split(rules, ",") {
-		if id = strings.TrimSpace(id); id == "" {
-			continue
-		}
+	for _, id := range splitCommaList(rules) {
 		facts["rule_"+id] = true
 		// The count is a stand-in: this path has no session to read one from,
 		// and only the paired render prints it at all.
@@ -826,6 +831,19 @@ func runRenderArm(c *scan.Card, arm, rules, lane string) {
 		out = c.RenderRefresher()
 	}
 	fmt.Print(out)
+}
+
+// splitCommaList trims and drops empties, the shape -render-for already
+// wanted and -check now needs too. -ab-arms keeps its own loop; it validates
+// each name against a known set, which this would only get in the way of.
+func splitCommaList(spec string) []string {
+	var out []string
+	for _, s := range strings.Split(spec, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // parseArms turns the flag pair into the arm rotation. -ab alone is the
