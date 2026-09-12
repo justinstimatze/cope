@@ -14,14 +14,14 @@ generator, same model. What you can count on the page:
 <!-- side-by-side:start -->
 | | `claude_maximal` | `claude_voice` |
 |---|---|---|
-| paragraphs opening on a bold label | 57 | 0 |
-| em dashes | 82 | 49 |
-| headings carrying an emoji | 14 | 0 |
+| paragraphs opening on a bold label | 56 | 0 |
+| em dashes | 83 | 40 |
+| headings carrying an emoji | 13 | 0 |
 | horizontal rules | 20 | 1 |
-| tables for things that are not tabular | 5 | 0 |
-| blockquote callouts | 3 | 0 |
-| emoji in the body text | 16 | 0 |
-| sentences apologising or taking the blame | 18 | 0 |
+| tables for things that are not tabular | 4 | 0 |
+| blockquote callouts | 2 | 0 |
+| emoji in the body text | 10 | 0 |
+| sentences apologising or taking the blame | 27 | 0 |
 <!-- side-by-side:end -->
 
 The repository's front page is a demo render on purpose —
@@ -85,12 +85,12 @@ demonstrated brevity, which its own first line already says.
 <!-- sizes:start -->
 | Card | Output | Characters |
 |---|---|---|
-| `card/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,172 |
-| `card/demo/claude_maximal.effigy` | [`README.claude-maximal.md`](README.claude-maximal.md) | 39,718 |
-| `card/demo/precise.effigy` | [`README.precise.md`](README.precise.md) | 24,615 |
-| `card/demo/caveman.effigy` | [`README.caveman.md`](README.caveman.md) | 23,700 |
-| `card/demo/lecturer.effigy` | [`README.lecturer.md`](README.lecturer.md) | 30,153 |
-| `card/demo/fieldguide.effigy` | [`README.fieldguide.md`](README.fieldguide.md) | 26,072 |
+| `card/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,919 |
+| `card/demo/claude_maximal.effigy` | [`README.claude-maximal.md`](README.claude-maximal.md) | 36,509 |
+| `card/demo/precise.effigy` | [`README.precise.md`](README.precise.md) | 25,478 |
+| `card/demo/caveman.effigy` | [`README.caveman.md`](README.caveman.md) | 23,527 |
+| `card/demo/lecturer.effigy` | [`README.lecturer.md`](README.lecturer.md) | 29,893 |
+| `card/demo/fieldguide.effigy` | [`README.fieldguide.md`](README.fieldguide.md) | 26,123 |
 <!-- sizes:end -->
 
 `card/demo/handoff.effigy` is in the directory and not in the table. It is a
@@ -127,12 +127,12 @@ change and the way it changed is the useful part.
 <!-- scores:start -->
 | Page | scored by the shipped card | scored by its own card |
 |---|---|---|
-| [`README.claude-voice.md`](README.claude-voice.md) | 9 | the same card |
-| [`README.claude-maximal.md`](README.claude-maximal.md) | 28 | 16 |
-| [`README.precise.md`](README.precise.md) | 12 | 10 |
-| [`README.caveman.md`](README.caveman.md) | 19 | 19 |
-| [`README.lecturer.md`](README.lecturer.md) | 11 | 8 |
-| [`README.fieldguide.md`](README.fieldguide.md) | 23 | 6 |
+| [`README.claude-voice.md`](README.claude-voice.md) | 6 | the same card |
+| [`README.claude-maximal.md`](README.claude-maximal.md) | 20 | 7 |
+| [`README.precise.md`](README.precise.md) | 9 | 7 |
+| [`README.caveman.md`](README.caveman.md) | 5 | 5 |
+| [`README.lecturer.md`](README.lecturer.md) | 11 | 3 |
+| [`README.fieldguide.md`](README.fieldguide.md) | 25 | 5 |
 <!-- scores:end -->
 
 Read that table in two columns rather than one. The left one runs the shipped
@@ -157,11 +157,10 @@ None of that is markup. It is the prose, and the gate found all of it:
 <!-- maximal-hits:start -->
 | rule | hits on `claude_maximal` |
 |---|---|
-| `flip` | 8 |
-| `clause_symmetry` | 8 |
-| `repeated_opening` | 7 |
+| `flip` | 11 |
+| `repeated_opening` | 4 |
 | `load_bearing` | 2 |
-| `worth_noting` | 2 |
+| `clause_symmetry` | 2 |
 | `apology` | 1 |
 <!-- maximal-hits:end -->
 
@@ -196,7 +195,7 @@ hits comes from a sentence rather than from anything you can see at a glance.
 ## Most of the gate never fires on a document
 
 <!-- totals:start -->
-Across 6 renders and 170,430 characters, 8 of the 19 rules fired at all: `labelled_opening` 36, `clause_symmetry` 29, `repeated_opening` 19, `flip` 12, `load_bearing` 2, `worth_noting` 2, `apology` 1, `ask_not_last` 1.
+Across 6 renders and 168,449 characters, 7 of the 20 rules fired at all: `labelled_opening` 30, `clause_symmetry` 21, `flip` 15, `repeated_opening` 6, `load_bearing` 2, `echoed_heading` 1, `apology` 1.
 <!-- totals:end -->
 
 Two of them carry it and the rest are a long tail. Nothing else in the gate
