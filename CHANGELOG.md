@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.9.1 (2026-09-12) — a project opts in now, rather than opting out
+
+- **`--posttool` opts a project in, rather than opting it out.** v0.9.0 shipped
+  the hook checking every project's markdown the moment `--docs-hook` was on
+  system-wide, with `.cope-docs-card=off` as the escape hatch. Reversed on
+  reflection before anyone had reason to rely on the old shape: a hook wired
+  once, globally, should not start warning on every existing project's
+  markdown the moment it is turned on — a project now opts in by creating
+  `.cope-docs-card` at its root at all, and the hook says nothing in a project
+  that never created one. An empty file opts in with the default card; naming
+  one in it swaps that card for this project's markdown; `off` still pauses
+  the check without deleting the opt-in, now redundant with no file at all but
+  kept for a project that wants to remember it once considered this and said
+  no.
+
 ## v0.9.0 (2026-09-12) — markdown files get checked the moment they're written
 
 - **`--posttool`, a fourth hook: score a `.md` file the moment `Write` or

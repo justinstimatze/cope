@@ -8,6 +8,15 @@ import (
 	"testing"
 )
 
+// optIn creates an empty .cope-docs-card at dir, the opt-in a real project
+// would leave to take the default card rather than name one of its own.
+func optIn(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ".cope-docs-card"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // runPostToolOn writes text to a real file (the hook reads the file back off
 // disk, not tool_input, since Edit's tool_input carries only the changed
 // fragment) and feeds one PostToolUse payload through the entry.
@@ -68,8 +77,16 @@ const labelledDoc = "Row loss on cursor reset. The sync drops every row written 
 	"upstream cursor rewinds, because the batch commits before the cursor " +
 	"advances and the next poll starts from the stale position."
 
+func TestPostToolIgnoresAProjectThatNeverOptedIn(t *testing.T) {
+	dir := t.TempDir()
+	if got := runPostToolOn(t, dir, "Write", "NOTES.md", labelledDoc, ""); got != "" {
+		t.Errorf("scored a project with no .cope-docs-card:\n%s", got)
+	}
+}
+
 func TestPostToolWarnsOnAMarkdownFile(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	got := runPostToolOn(t, dir, "Write", "NOTES.md", labelledDoc, "")
 	if got == "" {
 		t.Fatal("scored nothing on prose that fails labelled_opening")
@@ -95,6 +112,7 @@ func TestPostToolWarnsOnAMarkdownFile(t *testing.T) {
 
 func TestPostToolIgnoresNonMarkdownFiles(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	if got := runPostToolOn(t, dir, "Write", "notes.go", labelledDoc, ""); got != "" {
 		t.Errorf("scored a file outside .md:\n%s", got)
 	}
@@ -102,6 +120,7 @@ func TestPostToolIgnoresNonMarkdownFiles(t *testing.T) {
 
 func TestPostToolIgnoresToolsItDoesNotCover(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	if got := runPostToolOn(t, dir, "Bash", "NOTES.md", labelledDoc, ""); got != "" {
 		t.Errorf("scored a tool outside the covered set:\n%s", got)
 	}
@@ -109,6 +128,7 @@ func TestPostToolIgnoresToolsItDoesNotCover(t *testing.T) {
 
 func TestPostToolSaysNothingOnCleanProse(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	clean := "Reverted the cursor change. The staging replica is back to a clean sync."
 	if got := runPostToolOn(t, dir, "Edit", "NOTES.md", clean, ""); got != "" {
 		t.Errorf("added context with nothing to say:\n%s", got)
@@ -120,6 +140,7 @@ func TestPostToolSaysNothingOnCleanProse(t *testing.T) {
 // document doing its job.
 func TestPostToolScoresInTheExternalLane(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	dangling := "Rebased onto main and reran the suite, four packages green.\n\n" +
 		"The stale fixture in scan_test.go is still unresolved. I left it alone " +
 		"because it passes and nothing in this run touched that path."
@@ -131,6 +152,7 @@ func TestPostToolScoresInTheExternalLane(t *testing.T) {
 
 func TestPostToolLogsWhatItFound(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir)
 	logPath := filepath.Join(t.TempDir(), "violations.jsonl")
 	runPostToolOn(t, dir, "Write", "NOTES.md", labelledDoc, logPath)
 
@@ -145,6 +167,7 @@ func TestPostToolLogsWhatItFound(t *testing.T) {
 
 func TestPostToolFailsOpen(t *testing.T) {
 	dir := t.TempDir()
+	optIn(t, dir) // so "file does not exist" fails for its own reason, not for lack of opt-in
 	for name, payload := range map[string]map[string]any{
 		"no tool_input":         {"tool_name": "Write", "cwd": dir},
 		"file_path is not text": {"tool_name": "Write", "cwd": dir, "tool_input": map[string]any{"file_path": 42}},
@@ -199,10 +222,24 @@ func TestPostToolMatcherCoversExactlyWhatItScores(t *testing.T) {
 	}
 }
 
-func TestResolveDocsCardDefaultsWithNoOverrideFile(t *testing.T) {
+func TestResolveDocsCardSkipsAProjectWithNoOverrideFile(t *testing.T) {
 	dir := t.TempDir()
+	if got := resolveDocsCard(dir, &testCard); got != nil {
+		t.Errorf("no .cope-docs-card should skip the project, got %v", got)
+	}
+}
+
+func TestResolveDocsCardSkipsWithNoCwd(t *testing.T) {
+	if got := resolveDocsCard("", &testCard); got != nil {
+		t.Errorf("no cwd at all should skip, got %v", got)
+	}
+}
+
+func TestResolveDocsCardEmptyFileOptsInWithTheDefault(t *testing.T) {
+	dir := t.TempDir()
+	optIn(t, dir)
 	if got := resolveDocsCard(dir, &testCard); got != &testCard {
-		t.Error("no .cope-docs-card should fall back to the caller's default")
+		t.Error("an empty .cope-docs-card should opt in with the caller's default card")
 	}
 }
 
@@ -222,7 +259,7 @@ func TestResolveDocsCardOffEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := runPostToolOn(t, dir, "Write", "NOTES.md", labelledDoc, ""); got != "" {
-		t.Errorf("project opted out with .cope-docs-card=off but was still scored:\n%s", got)
+		t.Errorf("project paused with .cope-docs-card=off but was still scored:\n%s", got)
 	}
 }
 

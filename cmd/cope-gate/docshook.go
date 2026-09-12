@@ -17,13 +17,15 @@ package main
 //
 // What is new here is card selection, because this hook is wired once,
 // globally, in ~/.claude/settings.json (see --docs-hook in setup.go) and then
-// runs inside whatever project a session happens to be in. "The card this
-// install chose" is the right default — a docs check that ships silent until
-// somebody opts a project in defeats the point of building it — but a project
-// with its own register gets one line to say so: .cope-docs-card at its root
-// names a card, exactly as --card would resolve it, or the literal value off
-// to skip the check for that project outright. One file, no merging, matching
-// how --card and --rules already work: a card is swapped whole, never layered.
+// runs inside whatever project a session happens to be in. Turning it on
+// system-wide is not turning it on for every project's markdown: a project
+// opts in by creating .cope-docs-card at its root, and the hook does nothing
+// in a project that never did. An empty file opts in with the card this
+// install already writes replies in; naming a card in it, exactly as --card
+// would resolve one, swaps that card for this project's markdown alone; the
+// literal value off pauses the check without deleting the opt-in. One file,
+// no merging, matching how --card and --rules already work: a card is
+// swapped whole, never layered.
 
 import (
 	"encoding/json"
@@ -61,9 +63,10 @@ type postToolOutput struct {
 //
 // It fails open in every direction, the same posture runPreTool holds and for
 // the same reason: an unreadable payload, a tool outside the covered set, a
-// path that is not markdown, a project that opted out, an unreadable file, a
-// clean score — every one of them ends in nothing on stdout and exit 0. A
-// style scorer must never be the reason a write looks like it failed.
+// path that is not markdown, a project that never opted in, an unreadable
+// file, a clean score — every one of them ends in nothing on stdout and
+// exit 0. A style scorer must never be the reason a write looks like it
+// failed.
 func runPostTool(c *scan.Card, minCV float64, logPath string) {
 	var in postToolInput
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
@@ -82,7 +85,7 @@ func runPostTool(c *scan.Card, minCV float64, logPath string) {
 
 	use := resolveDocsCard(in.Cwd, c)
 	if use == nil {
-		return // .cope-docs-card said off
+		return // no .cope-docs-card, or it said off
 	}
 
 	raw, err := os.ReadFile(path)
@@ -134,11 +137,13 @@ func displayPath(path, cwd string) string {
 }
 
 // resolveDocsCard reads .cope-docs-card from the project root and returns the
-// card to score with.
+// card to score with, or nil if this project has not opted in.
 //
-// No file, an empty one, or no cwd at all: the fallback the caller already
-// loaded, which is the card this install writes replies in. The literal value
-// "off" returns nil, which the caller reads as skip. A name that fails to
+// No file, no cwd at all, or the literal value "off": nil, and the caller
+// treats every one of those as skip — the file's presence is the opt-in, not
+// just its content, so a project the hook has never heard of gets no output
+// from it. An empty file opts in with the fallback the caller already loaded,
+// which is the card this install writes replies in. A name that fails to
 // resolve is reported to stderr and falls back to that same default rather
 // than silencing every markdown write in the project over one typo — the
 // wrong failure mode here is the same one runSetup's own settings write
@@ -147,15 +152,14 @@ func displayPath(path, cwd string) string {
 // The lookup is exactly one file at exactly one path — cwd, not a walk up to
 // the nearest .git — so a project whose markdown is deliberately mixed
 // register (this repo's own demo/ is the example: six files scored against
-// six different cards on purpose) is not a good fit for a single project-wide
-// override. Such a project's honest answer is usually "off".
+// six different cards on purpose) is not a good fit for opting in wholesale.
 func resolveDocsCard(cwd string, fallback *scan.Card) *scan.Card {
 	if cwd == "" {
-		return fallback
+		return nil
 	}
 	raw, err := os.ReadFile(filepath.Join(cwd, ".cope-docs-card"))
 	if err != nil {
-		return fallback
+		return nil
 	}
 	name := strings.TrimSpace(string(raw))
 	if name == "" {
