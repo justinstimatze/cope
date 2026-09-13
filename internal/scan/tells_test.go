@@ -51,6 +51,29 @@ func TestRepeatedOpening(t *testing.T) {
 	}
 }
 
+// "a" and "an" are the same determiner by sound alone, so three consecutive
+// "Not a/an X" openers must key together even though the literal second word
+// differs. cope-gate --check reported this exact paragraph clean before the
+// fold: "not an" ×2 and "not a" ×1 never reached the count of three.
+func TestRepeatedOpeningFoldsAAndAn(t *testing.T) {
+	openers := "Not an org-chart platform for teams that already have one. " +
+		"Not an extension of ettle into places it was never meant to reach. " +
+		"Not a Linear replacement, a reputation marketplace, or a cross-organization trust protocol."
+	if !fires(RepeatedOpening(openers), "repeated_opening") {
+		t.Error("did not fold a/an: three genuine repeats of \"Not a/an X\" went unflagged")
+	}
+
+	// "the" is a real semantic choice against "a"/"an", not a spelling
+	// variant, so it must stay out of the fold: two "not a/an" plus one
+	// "not the" is still short of three of a kind.
+	mixed := "Not the org-chart platform this team already runs. " +
+		"Not a Linear replacement for anything in that stack. " +
+		"Not an extension of ettle into adjacent territory."
+	if fires(RepeatedOpening(mixed), "repeated_opening") {
+		t.Error("folded \"the\" together with a/an: two a/an and one the should not reach three")
+	}
+}
+
 func TestFragmentRun(t *testing.T) {
 	run := "The profile came back this morning and it points somewhere unexpected. " +
 		"Lock contention. Not algorithmic cost. The same shape twice."

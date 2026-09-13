@@ -751,3 +751,51 @@ func TestFlipRuleCatchesBothSurfaces(t *testing.T) {
 		}
 	}
 }
+
+// The first two branches both require an assertion verb immediately before
+// the comma. A bolded bullet header drops the copula entirely — "Identity,
+// not impersonation" is a bare apposition, no verb at all — so it passed
+// both branches while the full-sentence version of the same device ("is a
+// case study, not a workaround") was already caught. cope-gate --check
+// reported a real README clean while four of five bullet headers in one
+// section used exactly this construction.
+func TestFlipRuleCatchesTheVerblessBoldLabel(t *testing.T) {
+	c, _, err := ParseCard(card.RulesJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fires := func(text string) bool {
+		for _, v := range c.Regex(text) {
+			if v.RuleID == "flip" {
+				return true
+			}
+		}
+		return false
+	}
+
+	bolded := []string{
+		"- **Identity, not impersonation.**",
+		"- **Specialists as a shared service, not a local dependency.**",
+		"- **A control plane, not a new platform.**",
+	}
+	for _, s := range bolded {
+		if !fires(s) {
+			t.Errorf("missed the verbless bold-label flip: %q", s)
+		}
+	}
+
+	// Anchored on the bold-open marker specifically. The same construction
+	// unbolded is a plain enumerated negation or appositive elsewhere in
+	// ordinary prose, which the card leaves alone — same reasoning as the
+	// spared list above, just without "**" to trigger the new branch.
+	unbolded := []string{
+		"Identity, not impersonation.",
+		"Not for telemetry, not for update checks, and not to keep a cache warm.",
+	}
+	for _, s := range unbolded {
+		if fires(s) {
+			t.Errorf("fired on the construction without a bold-open marker: %q", s)
+		}
+	}
+}

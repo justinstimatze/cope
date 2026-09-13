@@ -228,6 +228,17 @@ func rawSentences(p string) []string {
 // the quoted match carries a stretch of blanks — which is how demo/README.precise.md
 // reported three sentences opening on "runs which". A sentence whose opening is
 // a code span has no prose opening to compare, so it is skipped.
+//
+// "a" and "an" fold to the same slot when they land as the second word. They
+// are phonological variants of one determiner, chosen by the sound of the word
+// that follows, never a rhetorical choice — "Not an org-chart platform," "Not
+// an extension of ettle," and "Not a Linear replacement" read as the same
+// three-times-repeated opener to anyone reading the paragraph, but keyed
+// literally they split into "not an" (twice) and "not a" (once), and neither
+// reaches the count of three that would flag it. "the" stays unfolded: unlike
+// a/an, choosing "the" over "a" is a real semantic choice (definite vs
+// indefinite), not a spelling variant of the same word, so collapsing it would
+// erase a distinction that sometimes matters instead of one that never does.
 func openingKey(s string) (string, bool) {
 	locs := wordRe.FindAllStringIndex(s, 2)
 	if len(locs) < 2 {
@@ -239,7 +250,12 @@ func openingKey(s string) (string, bool) {
 	if locs[1][0]-locs[0][1] > 2 {
 		return "", false
 	}
-	return strings.ToLower(s[locs[0][0]:locs[0][1]] + " " + s[locs[1][0]:locs[1][1]]), true
+	first := strings.ToLower(s[locs[0][0]:locs[0][1]])
+	second := strings.ToLower(s[locs[1][0]:locs[1][1]])
+	if second == "a" || second == "an" {
+		second = "a/an"
+	}
+	return first + " " + second, true
 }
 
 // FragmentRun flags three or more fragments in a row.

@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.9.2 (2026-09-13) — a bold label with no verb, and three openers differing only by article
+
+- **`flip` now catches the verbless label form.** Both existing branches
+  require is/are/was/etc immediately before the comma, so a bolded bullet
+  header with the copula dropped — `**Identity, not impersonation.**` —
+  matched neither, even though the full-sentence version of the identical
+  construction ("is a case study, not a workaround") was already caught.
+  Found live: `cope-gate -check` reported a real README clean while four of
+  five bullet headers in one section used exactly this construction. New
+  third branch anchors on a bold-open marker specifically, so it doesn't
+  reach into ordinary mid-sentence appositives elsewhere in the prose.
+  `repeated_opening`'s `openingKey` also now folds `a`/`an` together when
+  either lands as the second word — they're phonological variants of one
+  determiner, not a rhetorical choice, and three genuine consecutive
+  negative-openers ("Not an X... Not an Y... Not a Z...") were splitting
+  across two different literal keys and never reaching the count of three
+  that would flag them. Both are pinned by new fixtures in `internal/scan`,
+  and a pass over `README.md` and every `demo/README*.md` file turns up zero
+  new or regressed hits from either change.
+
 ## v0.9.1 (2026-09-12) — a project opts in now, rather than opting out
 
 - **`--posttool` opts a project in, rather than opting it out.** v0.9.0 shipped
