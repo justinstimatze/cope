@@ -60,18 +60,36 @@ import (
 	"github.com/justinstimatze/cope/internal/scan"
 )
 
-// preToolTools are the tool names this entry scores.
+// preToolTools are the tool names this entry scores, after the
+// mcp__<server>__ prefix is stripped.
 //
-// The list is Linear's write surface and matches what the settings matcher
-// registers. It is a list rather than a prefix test because mcp__linear__ also
-// carries the read tools, and scoring a search result would be scoring
-// somebody else's prose.
+// The match is on the tool's own name, whatever the server is called, because
+// the same Linear writes arrive as mcp__linear__, mcp__linear-official__ and
+// mcp__linear-full__ depending on which server a checkout wires. It is a list
+// of names rather than a prefix test because each of those servers also
+// carries read tools, and scoring a search result would be scoring somebody
+// else's prose.
 var preToolTools = map[string]bool{
-	"mcp__linear__save_issue":         true,
-	"mcp__linear__save_comment":       true,
-	"mcp__linear__save_project":       true,
-	"mcp__linear__save_document":      true,
-	"mcp__linear__save_status_update": true,
+	"save_issue":         true,
+	"save_comment":       true,
+	"save_project":       true,
+	"save_document":      true,
+	"save_status_update": true,
+	// linear-full's names for the same writes.
+	"linear_createDocument":      true,
+	"linear_updateDocument":      true,
+	"linear_createProjectUpdate": true,
+	"linear_updateProjectUpdate": true,
+}
+
+// coveredTool reports whether name is an MCP tool in preToolTools.
+func coveredTool(name string) bool {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return false
+	}
+	_, tool, ok := strings.Cut(rest, "__")
+	return ok && preToolTools[tool]
 }
 
 // proseFields are the tool_input keys worth scoring, in report order.
@@ -106,7 +124,7 @@ func runPreTool(c *scan.Card, minCV float64, logPath string) {
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil {
 		return
 	}
-	if !preToolTools[in.ToolName] {
+	if !coveredTool(in.ToolName) {
 		return
 	}
 

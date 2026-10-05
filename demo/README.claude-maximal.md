@@ -89,7 +89,7 @@ cope-gate --setup
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__linear__save_comment|mcp__linear__save_document|mcp__linear__save_issue|mcp__linear__save_project|mcp__linear__save_status_update",
+        "matcher": "^mcp__.+__(linear_createDocument|linear_createProjectUpdate|linear_updateDocument|linear_updateProjectUpdate|save_comment|save_document|save_issue|save_project|save_status_update)$",
         "hooks": [
           { "type": "command", "command": "cope-gate --pretool", "timeout": 10 }
         ]

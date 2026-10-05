@@ -44,7 +44,7 @@ func preToolMatcher() string {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	return strings.Join(names, "|")
+	return "^mcp__.+__(" + strings.Join(names, "|") + ")$"
 }
 
 // docsHookMatcher is preToolMatcher's counterpart for the opt-in PostToolUse

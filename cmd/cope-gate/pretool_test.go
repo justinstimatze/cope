@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -155,15 +156,35 @@ func TestPreToolLogsWhatItFound(t *testing.T) {
 }
 
 // The matcher and the covered set are built from one map, so a tool cannot be
-// scored without being matched or matched without being scored.
+// scored without being matched or matched without being scored. Both ignore the
+// server name, since the same write arrives under whichever Linear server a
+// checkout wires.
 func TestPreToolMatcherCoversExactlyWhatItScores(t *testing.T) {
-	got := strings.Split(preToolMatcher(), "|")
-	if len(got) != len(preToolTools) {
-		t.Fatalf("matcher names %d tools, the entry scores %d", len(got), len(preToolTools))
-	}
-	for _, name := range got {
-		if !preToolTools[name] {
-			t.Errorf("matcher names %q, which runPreTool would ignore", name)
+	re := regexp.MustCompile(preToolMatcher())
+	for name := range preToolTools {
+		for _, server := range []string{"linear", "linear-official", "linear-full"} {
+			full := "mcp__" + server + "__" + name
+			if !re.MatchString(full) {
+				t.Errorf("matcher misses %q", full)
+			}
+			if !coveredTool(full) {
+				t.Errorf("runPreTool would ignore %q", full)
+			}
 		}
+	}
+	for _, name := range []string{"mcp__linear-official__list_issues", "mcp__linear-full__linear_getDocuments", "save_issue", "mcp__linear__save_issue_label"} {
+		if re.MatchString(name) || coveredTool(name) {
+			t.Errorf("%q is not a covered write but matched", name)
+		}
+	}
+}
+
+func TestPreToolScoresAnyLinearServer(t *testing.T) {
+	got := runPreToolOn(t, map[string]any{
+		"tool_name":  "mcp__linear-official__save_document",
+		"tool_input": map[string]any{"content": labelledTicket},
+	}, "")
+	if !strings.Contains(got, "labelled_opening") {
+		t.Errorf("linear-official save_document went unscored:\n%s", got)
 	}
 }
