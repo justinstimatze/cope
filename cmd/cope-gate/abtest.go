@@ -105,7 +105,7 @@ func ruleClass(id string) string {
 		return "formatting"
 	case "flip", "clause_symmetry", "fragment_run", "trailing_hedge":
 		return "rhetoric"
-	case "dangling_end", "buried_decision", "ask_not_last", "forked_end":
+	case "dangling_end", "buried_decision", "ask_not_last", "buried_handoff", "forked_end":
 		return "ending"
 	case "apology", "self_postmortem", "announced_length":
 		return "deference"

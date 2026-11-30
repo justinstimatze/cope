@@ -274,3 +274,19 @@ func TestEffigyLoadsDirectlyAndMatchesTheGeneratedJSON(t *testing.T) {
 		t.Errorf("%d rules from notation, %d from JSON", len(fromEffigy.Rules), len(fromJSON.Rules))
 	}
 }
+
+func TestFinalMessageViolations(t *testing.T) {
+	c, _, err := loadCard("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenAtStop := "Checking the gate."
+	final := "The fix is deployed. Please rerun `~/run-repo-move.sh` in your terminal.\n\nThe gate changed.\n\nA gap remains.\n\nNothing is committed."
+	v := finalMessageViolations(c, seenAtStop, final, nil)
+	if len(v) != 1 || v[0].RuleID != "buried_handoff" || v[0].Action != "reject" {
+		t.Fatalf("final message's buried command missed: %+v", v)
+	}
+	if v := finalMessageViolations(c, seenAtStop+"\n\n"+final, final, nil); v != nil {
+		t.Errorf("transcript already complete, still rescored: %+v", v)
+	}
+}

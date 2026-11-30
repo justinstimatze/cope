@@ -75,11 +75,48 @@ func buildVersion() string {
 	return rev
 }
 
-// hookInput is the Stop hook payload. Only the transcript path is needed.
+// hookInput is the Stop hook payload.
+//
+// LastAssistantMessage is the reply's final message, which Claude Code sends
+// in the payload but has usually not yet written to the transcript when Stop
+// fires: cope's own turns.jsonl shows the Stop pass saw the whole reply in
+// 16,313 of 37,655 turns. withFinalMessage puts it back for the rules that
+// block, since the closing message is where a handed-over command sits.
 type hookInput struct {
-	SessionID      string `json:"session_id"`
-	TranscriptPath string `json:"transcript_path"`
-	StopHookActive bool   `json:"stop_hook_active"`
+	SessionID            string `json:"session_id"`
+	TranscriptPath       string `json:"transcript_path"`
+	StopHookActive       bool   `json:"stop_hook_active"`
+	LastAssistantMessage string `json:"last_assistant_message"`
+}
+
+// withFinalMessage returns the turn's text with the payload's final message
+// appended, when the transcript does not already end with it.
+func withFinalMessage(text, final string) string {
+	final = strings.TrimSpace(final)
+	if final == "" || strings.HasSuffix(strings.TrimSpace(text), final) {
+		return text
+	}
+	return strings.TrimRight(text, "\n") + "\n\n" + final
+}
+
+// finalMessageViolations runs the blocking rules over the turn completed with
+// its final message, returning only hits the transcript-only pass missed.
+func finalMessageViolations(c *scan.Card, text, final string, have []scan.Violation) []scan.Violation {
+	full := withFinalMessage(text, final)
+	if full == text {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, x := range have {
+		seen[x.RuleID+"\x00"+x.Matched] = true
+	}
+	var out []scan.Violation
+	for _, x := range c.Allow(scan.BuriedHandoff(full)) {
+		if !seen[x.RuleID+"\x00"+x.Matched] {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // options is the parsed command line.
@@ -302,6 +339,7 @@ func main() {
 
 	v, phrases := checkTurn(c, in.SessionID, turn, *minCV)
 	recordTurn(in.SessionID, turn, v, len(turn.Text), phrases)
+	v = append(v, finalMessageViolations(c, turn.Text, in.LastAssistantMessage, v)...)
 	if len(v) == 0 {
 		return
 	}

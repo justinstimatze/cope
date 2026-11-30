@@ -49,11 +49,12 @@ func ValidLane(lane string) error {
 // needsAnswerableReader are the rules whose subject is a reader who can answer.
 // They are not wrong, they are asking a question some lanes do not pose — the
 // loop lane, where nobody is reading yet, and the external lane, where the
-// reader is holding a ticket rather than a turn. Both drop the same four for
+// reader is holding a ticket rather than a turn. Both drop the same five for
 // the same reason, which is why the name is about the assumption rather than
 // about either lane.
 var needsAnswerableReader = map[string]bool{
 	"ask_not_last":    true,
+	"buried_handoff":  true,
 	"forked_end":      true,
 	"dangling_end":    true,
 	"buried_decision": true,

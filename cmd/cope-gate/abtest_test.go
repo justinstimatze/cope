@@ -274,6 +274,7 @@ func TestRuleClassSeparatesLayoutFromVoice(t *testing.T) {
 		"dangling_end":         "ending",
 		"buried_decision":      "ending",
 		"ask_not_last":         "ending",
+		"buried_handoff":       "ending",
 		"something_new":        "other",
 	} {
 		if got := ruleClass(id); got != want {

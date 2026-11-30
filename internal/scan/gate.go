@@ -16,6 +16,7 @@ var RuleIDs = map[string]bool{
 	"clause_symmetry":      true,
 	"paragraph_uniformity": true,
 	"ask_not_last":         true,
+	"buried_handoff":       true,
 	"dangling_end":         true,
 	"buried_decision":      true,
 	"forked_end":           true,

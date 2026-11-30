@@ -941,5 +941,6 @@ func shapes(redacted string, minCV float64) []Violation {
 func (c *Card) Check(text string, minCV float64) []Violation {
 	redacted := Redact(text)
 	v := append(c.regex(text, redacted), shapes(redacted, minCV)...)
+	v = append(v, buriedHandoff(text)...)
 	return c.Allow(append(v, c.shapeRules(redacted)...))
 }

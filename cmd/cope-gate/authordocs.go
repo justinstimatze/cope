@@ -243,6 +243,7 @@ var shapeRules = []shapeFact{
 	{"clause_symmetry", "voicing", "", "comma- or semicolon-joined clauses of near-equal length that repeat a content word across the joint — the balanced two-beat"},
 	{"paragraph_uniformity", "structure", "", "four or more prose paragraphs whose lengths have a coefficient of variation below --min-cv"},
 	{"ask_not_last", "structure", "interactive", "a question or request for the reader sitting in an earlier block while the reply carries on past it"},
+	{"buried_handoff", "structure", "interactive", "a command the reader has to run (a fenced `~/…`, `sudo …` or `! …` line, or an imperative sentence around one in inline code) sitting before the last two blocks"},
 	{"dangling_end", "structure", "interactive", "an open problem named in the closing blocks with no question, offer, or explicit all-clear anywhere, leaving 'continue' nothing to refer to"},
 	{"buried_decision", "structure", "interactive", "an open problem landing after the last question or offer, burying the decision point above it"},
 	{"forked_end", "structure", "interactive", "two or more things to act on in the closing blocks with nothing marking which comes first, so answering 'continue' means picking one. Sentences opening on 'or', questions inside list items and table cells, and bare deference tags like 'your call' are read as continuing the decision above rather than adding another"},
