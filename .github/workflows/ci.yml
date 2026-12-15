@@ -33,6 +33,25 @@ jobs:
       - name: test
         run: go test -race ./...
 
+  # follow/ is its own module (it carries the Anthropic SDK the gate does not),
+  # so the root job's ./... never reaches it.
+  follow:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: follow
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -race ./...
+
   # card/rules.json is generated from the .effigy and committed so the binary
   # can embed it. Nothing but this job stops the two from drifting apart.
   card:

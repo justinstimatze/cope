@@ -356,6 +356,7 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 			{"internal/effigy/", "the .effigy reader, so a card is usable as written"},
 			{"internal/transcript/", "Claude Code JSONL reader, and which lane a turn was written in"},
 			{"replay/", "the blind-pairs and discrimination harnesses, and their own README"},
+			{"follow/", "a weekly job that drafts and measures candidate rules when Wikipedia's \"Signs of AI writing\" changes, with its own README"},
 			{"demo/", "this README written again under each demo card"},
 			{"tools/", "card compiler, effigy-backed scorer, cross-project sweep"},
 			{"MEASUREMENTS.md", "what was run, on how much text, and what it said"},

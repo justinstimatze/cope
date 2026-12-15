@@ -1,0 +1,11 @@
+[Unit]
+Description=cope: draft and measure rules from changes to Wikipedia's Signs of AI writing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# COPE_REPO (a clone you can push to) and ANTHROPIC_API_KEY.
+EnvironmentFile=-%h/.config/cope/.env
+ExecStart=%h/go/bin/cope-follow
+Nice=10
