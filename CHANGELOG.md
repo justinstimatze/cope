@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **`follow/`: keeping up with Wikipedia's "Signs of AI writing."** A weekly
+  job (`cope-follow`, systemd timer in `contrib/systemd/`) repeats what v0.7.0
+  did by hand. It fingerprints the description of each section that could
+  carry a shape rule, ignoring examples. When one changes and holds for a week,
+  Opus 5.5 says whether it describes a clause-level shape no rule covers and
+  drafts an RE2 pattern. The pattern is counted over the user's own replies,
+  and only one between 1 and 333 matching replies per 1,000, in 3 or more
+  projects, becomes a draft pull request. Everything else goes to a local
+  report, which also lists headings that move to "Historical indicators". On a
+  live trial against two sections, "Rule of three" got no rule (lists of three
+  are routine in software replies, and RE2 cannot tell a decorative triad from
+  an enumeration). "Avoidance of basic copulatives" got `copula_dodge`
+  ("serves as a"), which matched 12 of 19,933 replies, 0.6 per 1k, and was not
+  proposed.
+
 ## v0.9.2 (2026-09-13) — a bold label with no verb, and three openers differing only by article
 
 - **`flip` now catches the verbless label form.** Both existing branches
