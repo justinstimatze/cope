@@ -6,15 +6,35 @@
 // entirely: a clone anywhere, or `go install github.com/justinstimatze/cope/
 // cmd/cope-gate@latest` with no clone at all, gets a working gate.
 //
-// rules.json is generated from claude_voice.effigy by tools/card2json.py and
-// committed so this embed has something to read. CI regenerates it and fails
-// on any difference, which is what makes README's claim true — the rules being
-// enforced and the rules being injected cannot drift apart.
+// The .effigy source is what is embedded. It is translated at startup by the
+// same reader that loads any other card (internal/effigy, over effigy's own
+// Go notation package), so there is no generated file to fall out of step
+// with it and no build step to forget.
 package card
 
-import _ "embed"
+import (
+	_ "embed"
+
+	"github.com/justinstimatze/cope/internal/effigy"
+)
+
+// Source is the shipped card in effigy notation.
+//
+//go:embed claude_voice.effigy
+var Source []byte
+
+// SourcePath is the card's path in this repo, recorded as its origin.
+const SourcePath = "card/claude_voice.effigy"
 
 // RulesJSON is the compiled card. Callers pass it to scan.ParseCard.
-//
-//go:embed rules.json
-var RulesJSON []byte
+var RulesJSON = mustJSON()
+
+func mustJSON() []byte {
+	b, err := effigy.ToJSON(Source, SourcePath)
+	if err != nil {
+		// The card is compiled in and covered by tests, so this is a build
+		// that should never have shipped, not a runtime condition.
+		panic("card: " + err.Error())
+	}
+	return b
+}

@@ -1248,3 +1248,41 @@ exactly the kind of thing this rule's whole point is to catch.
 
 All three asks resolved; `FEEDBACK-no-card-fits-reference-docs-2026-09-03.md`
 removed.
+
+## The reminder, retired (2026-12-15)
+
+The mid-session reminder ran as a live A/B from August to December: each
+session's half-hour windows alternated between a reminder written as positive
+examples only and no reminder, and every scored turn was logged with its arm.
+
+Rate. 68,866 turns across 198 sessions, the card output style on in both arms.
+Hits per 1,000 characters: 0.860 with the reminder, 0.856 without, a rate
+ratio of 1.004 (Poisson 95% interval 0.989–1.020). The interval treats hits as
+independent, which they are not within a reply, so the true interval is wider.
+The point estimate is flat either way. The blind-pairs section above had
+already said this metric cannot see what the pairs see, so a null on it was not
+enough to retire anything.
+
+Blind check. 20 pairs drawn from that log: a reply written in a reminder window
+and the nearest reply in the same session written in a held window, both
+interactive, 400 to 6,000 characters, projects that might hold production user
+content excluded. Claude Opus 5.5 at low effort, structured output, saw the
+card and the two replies with the arm hidden and answered which reply follows
+the card more closely and which the reader would rather receive, in both
+orders: 40 judgments, $0.54. The script was a one-off and is not kept in the
+repo.
+
+| question | reminder | no reminder | tie |
+|---|---|---|---|
+| follows the card | 16 | 22 | 2 |
+| reader would rather get | 16 | 22 | 2 |
+
+In 15 pairs both orders agreed: 6 for the reminder, 9 against. Four flipped
+with order and one tied twice. A pair compares two different prompts from one
+session, so content varies inside a pair; 20 pairs can show only a large
+effect, and none showed.
+
+Two measurements, two nulls, one of them on the instrument this file trusts.
+The reminder is removed. The `UserPromptSubmit` hook stays for the job it did
+alongside the reminder: scoring the close of the previous reply, which the
+`Stop` hook cannot see.

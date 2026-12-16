@@ -1,13 +1,8 @@
-// Package effigy turns an effigy card into the card JSON the gate already
-// consumes.
+// Package effigy turns an effigy card into the card JSON the gate consumes.
 //
-// tools/card2json.py remains the build-time path for the embedded card, and
-// CI still regenerates card/rules.json through it, so effigy stays the single
-// authority on the notation. This package exists for the other direction: at
-// runtime a reader should be able to point cope at a .effigy file and have it
-// work, without a Python interpreter and a checkout of the effigy repo sitting
-// behind every card they write. A voicing framework whose second voice needs a
-// build step has one voice.
+// It is the only path: the shipped card is embedded as .effigy source and goes
+// through here at startup, the same as any card a reader points cope at. A
+// voicing framework whose second voice needs a build step has one voice.
 //
 // It is deliberately a translator rather than a second reader of the format.
 // Reading the notation — which keywords open a block, which delimiters close
@@ -16,8 +11,7 @@
 // and what shape they take in the gate's JSON. Output then goes through
 // scan.ParseCard exactly as the generated JSON does, so pattern compilation,
 // the strip-is-unimplementable warning, and every other check happen in one
-// place. Where the two paths could disagree, a test reads every card in the
-// repo through both and compares.
+// place.
 //
 // Blocks effigy defines and cope has no use for (ARC, GOALS, RELS, SECRETS and
 // the rest) fall through the switch below, as does any block effigy does not

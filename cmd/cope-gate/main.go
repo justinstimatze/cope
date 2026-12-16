@@ -10,7 +10,7 @@
 //
 //	SessionStart      cope-gate --inject       puts the card into context
 //	Stop              cope-gate                checks what came out
-//	UserPromptSubmit  cope-gate --refresher    restates the rule that decays first
+//	UserPromptSubmit  cope-gate --catchup      scores the close of the last reply
 //	PreToolUse        cope-gate --pretool      checks prose leaving the conversation
 //
 // Backfill mode scores a whole session at once, which is how the rules were
@@ -21,7 +21,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -142,20 +141,13 @@ type options struct {
 	describe    *bool
 	minCV       *float64
 	block       *bool
+	catchup     *bool
+	cardJSON    *bool
 	refresher   *bool
-	refEvery    *time.Duration
 	showVer     *bool
-	ab          *bool
-	abArms      *string
-	abReport    *string
-	renderArm   *string
-	renderFor   *string
-	display     *bool
-	displayIn   *bool
 	pretool     *bool
 	postTool    *bool
 	docsHook    *bool
-	renderLane  *string
 	checkLane   *string
 	checkJSON   *bool
 	cardSample  *string
@@ -178,49 +170,48 @@ func registerFlags(fs *flag.FlagSet) *options {
 		describe:    fs.Bool("describe", false, "print the card's voice as a target to recognise: the aim and the register, without the machinery"),
 		minCV:       fs.Float64("min-cv", 0.35, "flag paragraph-length coefficient of variation below this"),
 		block:       fs.Bool("block", false, "exit 2 on a violation whose action is reject (default warn-only)"),
-		refresher:   fs.Bool("refresher", false, "UserPromptSubmit entry: inject the compact reminder once the last injection has aged"),
-		refEvery:    fs.Duration("refresh-every", 30*time.Minute, "minimum age of the last card or refresher injection before the refresher fires"),
+		cardJSON:    fs.Bool("card-json", false, "print the built-in card as the JSON the gate reads, and exit"),
+		catchup:     fs.Bool("catchup", false, "UserPromptSubmit entry: score the close of the last reply, which the Stop hook saw only part of"),
+		refresher:   fs.Bool("refresher", false, "old name for -catchup; the reminder it used to print is gone"),
 		showVer:     fs.Bool("version", false, "print version and exit"),
-		ab:          fs.Bool("ab", false, "rotate refresher windows through each variant in turn, recording which one a turn was written under"),
-		abArms:      fs.String("ab-arms", "", "comma-separated variants to rotate through, implying -ab (default inject,hold; positive is the third)"),
-		abReport:    fs.String("ab-report", "", "read a turn log and report how each variant did; - reads the default path"),
-		renderArm:   fs.String("render-arm", "", "print the mid-session reminder one variant would inject, and exit"),
-		display:     fs.Bool("display", false, "MessageDisplay entry: rewrite what the reader sees, leaving the transcript alone"),
 		pretool:     fs.Bool("pretool", false, "PreToolUse entry: score the prose an external write is about to post, warn-only"),
 		postTool:    fs.Bool("posttool", false, "PostToolUse entry: score a .md file just written by Write or Edit, warn-only"),
 		docsHook:    fs.Bool("docs-hook", false, "with --setup, also wire the PostToolUse entry — off by default because it runs globally, in every project, the moment it is on"),
-		displayIn:   fs.Bool("display-preview", false, "read prose on stdin and print it as --display would rewrite it"),
-		renderFor:   fs.String("render-for", "", "comma-separated rule ids to render -render-arm against"),
-		renderLane:  fs.String("render-lane", "", "render -render-arm as the given lane sees it: interactive (default) or loop"),
 		checkLane:   fs.String("check-lane", "", "score -check in the given lane: interactive (default), loop, or external"),
 		checkJSON:   fs.Bool("json", false, "with -check, print one JSON object per line instead of prose"),
 		cardSample:  fs.String("card-from-sample", "", "print a prompt for writing a card from this writing sample; - reads stdin"),
 	}
 }
 
+// retiredFlags are accepted and ignored. A hook entry written by an older
+// --setup still names them, and an unknown flag exits 2, which on
+// UserPromptSubmit blocks the prompt.
+func retiredFlags(fs *flag.FlagSet) {
+	fs.Duration("refresh-every", 0, retiredUsage)
+	fs.Bool("ab", false, retiredUsage)
+	fs.Bool("display", false, retiredUsage)
+	fs.String("ab-arms", "", retiredUsage)
+}
+
+const retiredUsage = "retired; ignored"
+
 func main() {
 	opt := registerFlags(flag.CommandLine)
+	retiredFlags(flag.CommandLine)
 	flag.Parse()
 	rulesPath, logPath, backfill := opt.rulesPath, opt.logPath, opt.backfill
 	check, authorDoc, inject := opt.check, opt.authorDoc, opt.inject
 	minCV, block := opt.minCV, opt.block
-	refresher, refEvery, showVer := opt.refresher, opt.refEvery, opt.showVer
+	catchup, showVer := opt.catchup, opt.showVer
 
 	if *showVer {
 		fmt.Println(buildVersion())
 		return
 	}
 
-	if *opt.displayIn {
-		runDisplayPreview()
-		return
-	}
-	if *opt.display {
-		runDisplay(*opt.logPath)
-		return
-	}
-	if *opt.abReport != "" {
-		runABReport(*opt.abReport)
+	if *opt.cardJSON {
+		os.Stdout.Write(card.RulesJSON)
+		fmt.Println()
 		return
 	}
 	if *opt.listCards {
@@ -236,11 +227,6 @@ func main() {
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "cope-gate: %v\n", w)
-	}
-
-	if *opt.renderArm != "" {
-		runRenderArm(c, *opt.renderArm, *opt.renderFor, *opt.renderLane)
-		return
 	}
 
 	if *opt.pretool {
@@ -276,22 +262,11 @@ func main() {
 			return
 		}
 		fmt.Print(c.Render())
-		// A fresh full card resets the refresher clock: the reminder is for
-		// the stretch after an injection has aged, and SessionStart (startup,
-		// resume, compact) just was one.
-		if id := readSessionID(); id != "" {
-			stampRefresher(id)
-		}
 		return
 	}
 
-	if *refresher {
-		arms, err := parseArms(*opt.abArms, *opt.ab)
-		if err != nil {
-			// A bad arm list disables the experiment rather than the reminder.
-			fmt.Fprintf(os.Stderr, "cope-gate: %v (experiment off)\n", err)
-		}
-		runRefresher(c, *refEvery, *minCV, *logPath, arms)
+	if *catchup || *opt.refresher {
+		runCatchup(c, *minCV, *logPath)
 		return
 	}
 
@@ -546,28 +521,6 @@ func readHookInput() (hookInput, bool) {
 	return in, true
 }
 
-// readSessionID is readHookInput for the callers that only need the id.
-func readSessionID() string {
-	in, ok := readHookInput()
-	if !ok {
-		return ""
-	}
-	return in.SessionID
-}
-
-func markerPath(sessionID string) (string, error) {
-	dir := stateDir()
-	if dir == "" {
-		return "", errors.New("no state directory: $XDG_STATE_HOME and $HOME are both unset")
-	}
-	// 0700 because this directory holds the violations log, which quotes the
-	// assistant's prose back verbatim.
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "refresher-"+sessionID), nil
-}
-
 // recordTurn appends this reply's score to the session's rolling state, so the
 // next UserPromptSubmit can say what has actually been happening. Every failure
 // is swallowed: this is advisory, and losing it costs one turn of
@@ -584,7 +537,6 @@ func recordTurn(sessionID string, t transcript.Turn, v []scan.Violation, chars i
 	s.Lane = t.Lane
 	s.Record(t.Key, ruleIDs(v), chars, time.Now(), phrases...)
 	_ = s.Save(dir)
-	logTurn(dir, s, t, ruleIDs(v), chars)
 	state.Prune(dir, 7*24*time.Hour, time.Now())
 }
 
@@ -612,70 +564,6 @@ func checkAgainst(c *scan.Card, s *state.Session, t transcript.Turn, minCV float
 	// the one @gate line that silently did nothing.
 	v := c.Allow(append(c.CheckLane(t.Text, minCV, t.Lane), scan.CrossTurnRepeat(ps, s.PriorPhrases(t.Key))...))
 	return v, scan.Sums(ps)
-}
-
-func turnLogPath(dir string) string { return filepath.Join(dir, "turns.jsonl") }
-
-// logTurn appends one scored turn to the experiment's record, and does nothing
-// while the experiment is not running — Arm is empty until --ab claims a
-// window.
-//
-// Rule names, counts and a character total, with no prose. violations.jsonl
-// quotes the reply back; this file cannot, which is what makes it the one worth
-// keeping past the seven-day prune.
-//
-// Appended rather than rewritten, so a turn scored at Stop and again on the
-// next prompt appears twice. runABReport keeps the last record for a key, which
-// is the pass that saw the whole reply.
-func logTurn(dir string, s *state.Session, t transcript.Turn, rules []string, chars int) {
-	if s.Arm == "" {
-		return
-	}
-	f, err := os.OpenFile(turnLogPath(dir), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_ = json.NewEncoder(f).Encode(turnRecord{
-		Time:        time.Now().UTC().Format(time.RFC3339),
-		Session:     s.ID,
-		Key:         t.Key,
-		Lane:        t.Lane,
-		Arm:         s.Arm,
-		Chars:       chars,
-		Rules:       rules,
-		Version:     buildVersion(),
-		InjectChars: s.InjectChars,
-		InjectNamed: s.InjectNamed,
-	})
-}
-
-// turnRecord is one scored turn, tagged with the arm that was live when it was
-// written and with the shape of what that arm injected.
-//
-// InjectChars and InjectNamed are what let a difference between arms be
-// attributed. The positive arm is shorter than the paired one and names no
-// rules, so a gap between them has three candidate causes, and only a record of
-// the reminder itself can start to separate them.
-//
-// Version is which binary scored the turn. The hook names an absolute path and
-// `go install` replaces the file underneath it, so a run can span several builds
-// with nothing in the data to say so — the rules that scored the first half are
-// then not the rules that scored the second, and the report would average across
-// the change without noticing. This happened: an arm sat behind a flag for a day
-// while the installed binary predated it, and comparing file mtimes was the only
-// way that surfaced.
-type turnRecord struct {
-	Time        string   `json:"time"`
-	Session     string   `json:"session"`
-	Key         string   `json:"key"`
-	Lane        string   `json:"lane,omitempty"`
-	Arm         string   `json:"arm"`
-	Chars       int      `json:"chars"`
-	Rules       []string `json:"rules"`
-	Version     string   `json:"version,omitempty"`
-	InjectChars int      `json:"inject_chars,omitempty"`
-	InjectNamed []string `json:"inject_named,omitempty"`
 }
 
 func ruleIDs(v []scan.Violation) []string {
@@ -725,7 +613,6 @@ func catchUp(c *scan.Card, in hookInput, minCV float64, logPath string) {
 	s.Lane = turn.Lane
 	s.Record(turn.Key, ruleIDs(full), len(turn.Text), time.Now(), phrases...)
 	_ = s.Save(dir)
-	logTurn(dir, s, turn, ruleIDs(full), len(turn.Text))
 	if len(fresh) > 0 {
 		report("cope — the close of that reply:", turn.Text, fresh, in.SessionID, logPath)
 	}
@@ -750,136 +637,6 @@ func unreported(prev, full []scan.Violation) []scan.Violation {
 	return out
 }
 
-// focusedRefresher renders the card narrowed to what this session has been
-// getting wrong. Empty when there is no history yet, which is the common case
-// early in a session and is why the caller keeps the standing reminder as a
-// fallback.
-// It returns the rules the reminder spoke to alongside the text, because an arm
-// is only a name unless what it injected is written down beside the turns it
-// produced.
-func focusedRefresher(c *scan.Card, sessionID, arm string) (text string, named []string) {
-	dir := stateDir()
-	if dir == "" {
-		return "", nil
-	}
-	s := state.Load(dir, sessionID)
-	top := s.Top(focusRules)
-	if len(top) == 0 {
-		return "", nil
-	}
-	observed := make([]scan.Observation, 0, len(top))
-	for _, t := range top {
-		observed = append(observed, scan.Observation{Rule: t.Rule, N: t.N})
-		named = append(named, t.Rule)
-	}
-	facts := s.Facts("prompt", focusRules)
-	if arm == state.ArmPositive {
-		return c.RenderFocusPositive(facts, observed), named
-	}
-	return c.RenderFocus(facts, observed), named
-}
-
-// focusRules bounds how many rules the mid-session injection speaks to. The
-// point is to name the one or two habits currently in play; a list of six is
-// the flat card again, with worse manners.
-const focusRules = 2
-
-// runRefresher is the UserPromptSubmit entry. Every failure path returns
-// silently with exit 0 — a style reminder must never take a prompt down.
-//
-// It scores before it injects. catchUp finishes the previous turn, which the
-// Stop hook necessarily saw without its ending, and that has to happen on every
-// prompt rather than on the ~4% that carry a refresher: the state it repairs is
-// what the injection is then sliced from.
-// An empty arms list is the experiment switched off, which renders and prints
-// exactly as it did before the experiment existed.
-func runRefresher(c *scan.Card, every time.Duration, minCV float64, logPath string, arms []string) {
-	in, ok := readHookInput()
-	if !ok {
-		return
-	}
-	id := in.SessionID
-	catchUp(c, in, minCV, logPath)
-
-	marker, err := markerPath(id)
-	if err != nil {
-		return
-	}
-	if !claimRefresh(marker, every) {
-		return
-	}
-	pruneMarkers(filepath.Dir(marker))
-
-	// The window is claimed before anything is rendered, so a held-back window
-	// costs the same interval as an injected one and every arm covers an equal
-	// stretch of the session. Which arm is live also decides which renderer
-	// runs, so it has to be settled first.
-	arm := state.ArmInject
-	if len(arms) > 0 {
-		arm = nextArm(id, arms)
-	}
-	if arm == state.ArmHold {
-		recordInjection(id, 0, nil)
-		return
-	}
-
-	out, named := focusedRefresher(c, id, arm)
-	if out == "" {
-		// The standing reminder is the same text in every arm, so a session
-		// with no history yet contributes nothing that distinguishes them.
-		out = c.RenderRefresher()
-		named = nil
-	}
-	if out == "" {
-		return
-	}
-	recordInjection(id, len(out), named)
-	fmt.Print(out)
-}
-
-// runRenderArm prints what one arm would inject against a given set of fired
-// rules, and exits. It exists so the arms can be driven from outside the hook —
-// by an offline replay that generates prose under each arm, and by a reader who
-// wants to see what the experiment is actually putting in front of the writer.
-//
-// ArmHold renders nothing and says so on stderr, which is the honest answer
-// rather than an empty file that reads like a bug.
-func runRenderArm(c *scan.Card, arm, rules, lane string) {
-	if arm == state.ArmHold {
-		fmt.Fprintln(os.Stderr, "cope-gate: hold injects nothing")
-		return
-	}
-	if arm != state.ArmInject && arm != state.ArmPositive {
-		fmt.Fprintf(os.Stderr, "cope-gate: unknown arm %q\n", arm)
-		os.Exit(1)
-	}
-
-	// Through state.Facts rather than a literal map, so this prints what the
-	// live refresher would print. Built by hand it set at_prompt and mode_loop
-	// together, which no session ever does — and the loop render then carried
-	// the CONTINUE TEST and a pair whose better half ends in a question, beside
-	// the rule against ending a loop by asking.
-	facts := (&state.Session{Lane: lane}).Facts("prompt", 0)
-	var observed []scan.Observation
-	for _, id := range splitCommaList(rules) {
-		facts["rule_"+id] = true
-		// The count is a stand-in: this path has no session to read one from,
-		// and only the paired render prints it at all.
-		observed = append(observed, scan.Observation{Rule: id, N: 1})
-	}
-
-	out := c.RenderFocus(facts, observed)
-	if arm == state.ArmPositive {
-		out = c.RenderFocusPositive(facts, observed)
-	}
-	if out == "" {
-		// Same fallback the live refresher uses, so what this prints is what a
-		// session with no history would actually have seen.
-		out = c.RenderRefresher()
-	}
-	fmt.Print(out)
-}
-
 // splitCommaList trims and drops empties, the shape -render-for already
 // wanted and -check now needs too. -ab-arms keeps its own loop; it validates
 // each name against a known set, which this would only get in the way of.
@@ -891,99 +648,6 @@ func splitCommaList(spec string) []string {
 		}
 	}
 	return out
-}
-
-// parseArms turns the flag pair into the arm rotation. -ab alone is the
-// two-arm default; -ab-arms names the set and implies -ab.
-//
-// An unknown arm is an error rather than a silently dropped one: a typo that
-// quietly halved the experiment would look exactly like data.
-func parseArms(spec string, ab bool) ([]string, error) {
-	if spec == "" {
-		if ab {
-			return state.DefaultArms, nil
-		}
-		return nil, nil
-	}
-	known := map[string]bool{state.ArmInject: true, state.ArmHold: true, state.ArmPositive: true}
-	var arms []string
-	for _, name := range strings.Split(spec, ",") {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-		if !known[name] {
-			return nil, fmt.Errorf("unknown arm %q", name)
-		}
-		arms = append(arms, name)
-	}
-	if len(arms) < 2 {
-		return nil, fmt.Errorf("an experiment needs at least two arms, got %d", len(arms))
-	}
-	return arms, nil
-}
-
-// nextArm advances the experiment and returns which side this window is on.
-// Failure to persist returns ArmInject: the untested state of the tool is the
-// one that ships, so a lost write costs a data point rather than the reminder.
-func nextArm(sessionID string, arms []string) string {
-	dir := stateDir()
-	if dir == "" {
-		return state.ArmInject
-	}
-	s := state.Load(dir, sessionID)
-	arm := s.NextWindow(arms)
-	if err := s.Save(dir); err != nil {
-		return state.ArmInject
-	}
-	return arm
-}
-
-// recordInjection stores what this window put in front of the writer, so the
-// turns logged under it carry the reminder's size and subject rather than only
-// its arm name. Silent on failure, like every other write on this path.
-func recordInjection(sessionID string, chars int, named []string) {
-	dir := stateDir()
-	if dir == "" {
-		return
-	}
-	s := state.Load(dir, sessionID)
-	s.RecordInjection(chars, named)
-	_ = s.Save(dir)
-}
-
-// claimRefresh reports whether this prompt should carry the refresher. First
-// sight of a session stamps the clock and declines; after that, a marker
-// older than every fires and restamps. O_EXCL keeps concurrent first prompts
-// to a single stamp.
-func claimRefresh(marker string, every time.Duration) bool {
-	fi, err := os.Stat(marker)
-	if os.IsNotExist(err) {
-		f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			f.Close()
-		}
-		return false
-	}
-	if err != nil || time.Since(fi.ModTime()) < every {
-		return false
-	}
-	now := time.Now()
-	return os.Chtimes(marker, now, now) == nil
-}
-
-// stampRefresher marks now as the last injection time for the session,
-// creating the marker if SessionStart beat the first prompt to it.
-func stampRefresher(sessionID string) {
-	marker, err := markerPath(sessionID)
-	if err != nil {
-		return
-	}
-	if f, err := os.OpenFile(marker, os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-		f.Close()
-	}
-	now := time.Now()
-	_ = os.Chtimes(marker, now, now)
 }
 
 // pruneMarkers drops markers older than a week: sessions end without a
@@ -1001,6 +665,22 @@ func pruneMarkers(dir string) {
 		if err == nil && time.Since(fi.ModTime()) > 7*24*time.Hour {
 			os.Remove(filepath.Join(dir, e.Name()))
 		}
+	}
+}
+
+// runCatchup is the UserPromptSubmit entry: it scores the close of the reply
+// the Stop hook saw only part of, and prints nothing into the prompt. It used
+// to carry a mid-session reminder as well; two tests could not separate the
+// reminder from no reminder (MEASUREMENTS.md), so the reminder is gone and the
+// scoring it rode along with stays. Silent on every failure.
+func runCatchup(c *scan.Card, minCV float64, logPath string) {
+	in, ok := readHookInput()
+	if !ok {
+		return
+	}
+	catchUp(c, in, minCV, logPath)
+	if dir := stateDir(); dir != "" {
+		pruneMarkers(dir)
 	}
 }
 

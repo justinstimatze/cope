@@ -38,7 +38,6 @@ type docsFacts struct {
 	CardID       string      `json:"card_id"`
 	Composition  composition `json:"card_composition"`
 	RenderedCard sizes       `json:"rendered_sizes_chars"`
-	FocusNote    string      `json:"refresher_size_note"`
 	Flags        []flagFact  `json:"flags"`
 	Axes         []axisFact  `json:"axes"`
 	Lanes        []laneFact  `json:"lanes"`
@@ -124,8 +123,7 @@ type composition struct {
 }
 
 type sizes struct {
-	Card      int `json:"injected_card"`
-	Refresher int `json:"refresher"`
+	Card int `json:"injected_card"`
 }
 
 type flagFact struct {
@@ -175,7 +173,7 @@ const settingsJSON = `{
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "cope-gate --refresher" }
+          { "type": "command", "command": "cope-gate --catchup" }
         ]
       }
     ],
@@ -315,10 +313,8 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 		},
 		ShippedRegexRules: shipped,
 		RenderedCard: sizes{
-			Card:      len(c.Render()),
-			Refresher: len(c.RenderRefresher()),
+			Card: len(c.Render()),
 		},
-		FocusNote:     "the refresher size in rendered_sizes_chars is the standing fallback, used when a session has no history. The focused form varies with how many rules are firing, so do not state a fixed size for it",
 		ShapeRules:    shapeRules,
 		Lanes:         lanes,
 		NeverBudget:   maxNeverRulesForDocs,
@@ -328,7 +324,7 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 		Hooks: []hookFact{
 			{"SessionStart", "cope-gate --inject", "prints the card as prompt text. SUPERSEDED by the output style and off by default: it puts the card in one turn-zero message, which Claude Code buries as the conversation grows. Measured 2026-08-03, a card asking for a bolded label on every paragraph and an emoji on every heading produced, through this hook, prose indistinguishable from no card at all. It stays for anyone who wants the old delivery, and it stands down on its own when a cope output style is active"},
 			{"Stop", "cope-gate", "scores the reply just written and appends which rules fired to the session's rolling state, plus one record per violation to the log"},
-			{"UserPromptSubmit", "cope-gate --refresher", "reads the rolling state — not the violations log — and injects the card items gated on what has been firing, naming the counts. Falls back to the standing CONTINUE TEST when the session has no history yet, and stays quiet until the last injection has aged past --refresh-every"},
+			{"UserPromptSubmit", "cope-gate --catchup", "scores the close of the previous reply, which the Stop hook saw without its ending because Claude Code appends a reply's last block after Stop runs, and reports only what the Stop pass could not have seen. It injects nothing else. It used to carry a mid-session reminder too; a 68,866-turn A/B and a 40-judgment blind check both failed to separate the reminder from no reminder, so the reminder was removed"},
 			{"PreToolUse", "cope-gate --pretool", fmt.Sprintf("scores the description, body or content field an external write is about to post, matched against the Linear save tools named in the settings block. Warn-only: it returns additionalContext and never a permissionDecision, so the call goes through and the model learns what the prose scored. It writes no session state, and it scores in the external lane, which drops %s", strings.Join(append(scan.NeedsAnswerableReader(), "short_close"), ", "))},
 			{"PostToolUse", "cope-gate --posttool", "opt-in via --setup --docs-hook: scores a .md file the moment Write or Edit lands on it, in the external lane, warn-only, writing no session state — the same three decisions --pretool made, for the same reasons. Wired once, globally, and then runs inside every project a session opens afterward, which is why it needs asking for rather than arriving with the other three — and why a project also opts in on its own side, by creating .cope-docs-card at its root at all: no file means the hook says nothing there. An empty file opts in with the card this install already writes replies in; a name or path in it swaps that card for this project's markdown; the literal value off pauses the check without deleting the opt-in"},
 		},
@@ -344,12 +340,10 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 		},
 		StateFiles: []stateFact{
 			{"$XDG_STATE_HOME/cope/violations.jsonl", "0600", "one JSON record per violation, carrying the matched text and about 70 characters either side"},
-			{"$XDG_STATE_HOME/cope/refresher-<session-id>", "0600", "an empty file whose mtime is the refresher clock"},
-			{"$XDG_STATE_HOME/cope/session-<session-id>.json", "0600", "the rolling record the mid-session injection is chosen from: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts"},
+			{"$XDG_STATE_HOME/cope/session-<session-id>.json", "0600", "the rolling record cross_turn_repeat and the catch-up read: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts"},
 		},
 		Layout: []layoutFact{
 			{"card/claude_voice.effigy", "the shipped card, in effigy notation"},
-			{"card/rules.json", "generated from it; embedded in the binary"},
 			{"card/demo/", "other cards, each written to sound like something else"},
 			{"cmd/cope-gate/", "the hook binary"},
 			{"internal/scan/", "the structure rules, the card's regex rules, and the card renderer"},
@@ -380,6 +374,14 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 				"a skill, by a different author, that rewrites AI-sounding prose against 35 patterns taken from Wikipedia's \"Signs of AI writing\", the page WikiProject AI Cleanup maintains. humanizer is called on a text and hands back a rewrite; cope fires at a hook, scores what was already written, and edits nothing. Its pattern list is the wider one, and a reader who wants a rewrite rather than a score should go there. The formatting patterns are where the two disagree on purpose: cope's bold_label rule banned humanizer's bold mini-headings until 52 blind pairs put bold and bullets among the three things that decided a reply for this repo's reader, and the rule was deleted rather than tuned"},
 			{"effigy", "https://github.com/justinstimatze/effigy",
 				"a character-card notation for game NPCs, used here off-label. Three of its blocks do what a prose gate needs: POSTPROC is regex rules with a warn action applied after generation, WRONG holds an anti-pattern beside its replacement, and TEST holds a named question with fail and pass examples, which is how a rule names a move instead of one wording of it"},
+			{"claude-terse", "https://github.com/lowenbjer/claude-terse",
+				"the closest neighbour. An output style plus a 576-character reminder added to every prompt, and a SubagentStart hook that hands subagents the same rules, which an output style does not reach. Its README reports 61 to 90 percent fewer judge-counted style violations than plain Claude Code on a public prompt set, depending on the model. That benchmark measures the whole package against nothing; cope measured a reminder on its own against no reminder and found no difference, so the two results do not conflict. A reader who wants shorter replies with a published benchmark should look there"},
+			{"writinglint, vale-agent-prose, plain-english, simple-english", "https://github.com/NikhilVerma/writinglint",
+				"linters for the prose an agent writes into files, comments and commits, several wired as Claude Code hooks; plain-english also covers Copilot, Codex, Cursor and Mistral Vibe. writinglint is the one with dependency-graph rules, which reach constructions cope's surface rules cannot. cope's own file check (--posttool) is opt-in per project, and its weight is on the chat reply rather than on files"},
+			{"stop-slop, i-have-adhd, the ASD-STE100 skills", "https://github.com/ayghri/i-have-adhd",
+				"skills the model applies when called, by other authors. i-have-adhd puts the action first; this card puts the ask last, because its reader re-enters from the bottom of the terminal, and the two agree only that the action must not sit in the middle. The ASD-STE100 skills (danyuchn/asd-ste100-skill, AminBlg/SimpleEnglish and many more) bring the controlled vocabulary of aerospace maintenance manuals. They give a citable reason for a word-level rule, but the one checked here, \"lives in\" for \"is in\", runs at 0.06 per 1,000 words in this corpus, too rare to earn a rule"},
+			{"Concise", "https://code.claude.com/docs/en/output-styles",
+				"Claude Code's built-in output style that leads with the result and drops preamble and recaps. It is the baseline a card should beat, and cope has not yet been measured against it"},
 			{"basanite", "https://github.com/justinstimatze/basanite",
 				"the same problem answered the other way round, and the one to reach for if this one is too blunt. cope bans: a rule fires or it does not, the card says never, and the register is fixed the moment you pick it. basanite measures instead — lemma frequency against a baseline over real transcripts, so it reports what you have actually been leaning on lately and leaves the judgement to you. Its own README calls that awareness rather than prohibition. Which one fits is a question about mood more than about correctness: a heavy hand is what you want when a habit is annoying you today, and a moving measurement is what you want when you would rather watch the drift than legislate it. They compose — different hooks, no shared state — and running both is reasonable"},
 		},
@@ -394,6 +396,9 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 	}
 	f.Axes = axesOf(c)
 	fs.VisitAll(func(fl *flag.Flag) {
+		if fl.Usage == retiredUsage {
+			return // accepted for old hook entries, not offered to a reader
+		}
 		def := redactHome(fl.DefValue)
 		if def == "" {
 			def = "(empty)"
@@ -581,8 +586,8 @@ for the reader to act on so a rule about replies has something to match.
    hook that is not in it — in particular do not add SessionStart, which is
    absent on purpose. Say what the two remaining hooks BUY, in one sentence
    each, and no more than that: the reply gets scored after it is written, and
-   the rules that have actually been firing get restated mid-session, which a
-   file written once cannot do. The mechanics — what each hook reads, what it
+   the close of each reply, which the Stop hook cannot see, gets scored on the
+   next prompt. The mechanics — what each hook reads, what it
    writes, what it falls back to — belong to the scoring section further down
    and must not appear twice. A reader meeting the same two paragraphs again
    checks whether they have scrolled backwards. Say that the voice works without
@@ -590,8 +595,8 @@ for the reader to act on so a rule about replies has something to match.
    Under the block, one sentence that the commands assume go install's target
    directory is on PATH in the environment the hook runs in, and that a hook
    which silently does nothing usually wants the absolute path instead. Note
-   that a clone builds with make install and needs no effigy checkout, because
-   card/rules.json is committed and compiled in.
+   that a clone builds with make install and needs nothing but Go, because the
+   card is embedded as .effigy source and translated at startup.
    Mention --inject in one clause here, as the superseded delivery that remains
    for anyone who wants it and stands down on its own when a cope output style
    is active. That clause is the ONLY prose mention of it on the whole page —
@@ -629,12 +634,10 @@ for the reader to act on so a rule about replies has something to match.
 6. What the hooks do differently, from facts.hooks and
    facts.gated_card_items. Cover the two --setup wires, in this order and no
    others: Stop scores the reply and records which rules fired.
-   UserPromptSubmit reads that record and injects only the items gated on what
-   has been firing, naming the counts — so the mid-session text is chosen from
-   measured output rather than fixed in advance, which is the one thing a
-   pasted CLAUDE.md cannot do. Say this plainly and without overselling: it is
-   one mechanism, not a guarantee, and the A/B in the repo does not separate
-   the refresher from no refresher. Do NOT mention --inject or SessionStart
+   UserPromptSubmit scores the close of the previous reply, which Stop saw
+   without its ending, and injects nothing else. Say in one sentence that a
+   mid-session reminder used to ride on this hook and was removed after two
+   tests could not tell it from no reminder. Do NOT mention --inject or SessionStart
    here: the install section already gave it its one clause, and a superseded
    path named twice on one page starts to look like an option. Do not number
    the hooks in the heading — the count has changed once already and a heading
@@ -686,13 +689,13 @@ for the reader to act on so a rule about replies has something to match.
 9. The flag table, from facts.flags verbatim. Do not paraphrase a default.
 10. What lands on disk, from facts.state_files. State plainly that the log
    quotes replies back.
-11. Editing the card: effigy owns the .effigy grammar, make rules regenerates,
-   make check-rules is what CI runs so the enforced and injected rules cannot
-   drift. Mention the NEVER budget of facts.never_rule_budget and that anything
+11. Editing the card: effigy owns the .effigy grammar, and the binary embeds
+   the .effigy source and translates it at startup, so the enforced and
+   injected rules come from one file and cannot drift. Mention the NEVER budget of facts.never_rule_budget and that anything
    over it is reported at load rather than dropped silently. The budget is
    charged against each injection separately, not against the card file, since
-   SessionStart prints the always-on rules and the refresher prints the
-   evidence-gated ones and no code path renders their union — so a card may
+   a card's always-on rules and its gated ones render on different paths and no
+   code path renders their union — so a card may
    hold more NEVER rules in total than the budget and still be healthy. Say
    that. Do not state how many NEVER rules the shipped card has: the count is
    not in facts, it rots on the next card edit, and it invites the reader to

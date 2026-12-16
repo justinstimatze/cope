@@ -42,9 +42,6 @@ func TestCollectFactsReadsTheCardNotAConstant(t *testing.T) {
 	if f.RenderedCard.Card != len(c.Render()) {
 		t.Errorf("card size %d, want %d", f.RenderedCard.Card, len(c.Render()))
 	}
-	if f.RenderedCard.Refresher == 0 {
-		t.Error("refresher size is 0 — the CONTINUE TEST lookup broke")
-	}
 	if len(f.RegexRules) != len(c.Rules) {
 		t.Errorf("got %d regex rules, want %d", len(f.RegexRules), len(c.Rules))
 	}

@@ -3,8 +3,6 @@ package scan
 import (
 	"strings"
 	"testing"
-
-	"github.com/justinstimatze/cope/card"
 )
 
 // The claim is "done"; the proof is a command, a count, or a file. Nothing here
@@ -124,43 +122,6 @@ func TestSuppressedRulesAreRealRuleIDs(t *testing.T) {
 		if !seen[id] && !strings.HasPrefix(id, "buried") {
 			t.Errorf("needsAnswerableReader names %q, which no fixture here produces — "+
 				"either the fixtures are wrong or the rule id is stale", id)
-		}
-	}
-}
-
-// The loop injection must not carry an item written for a reader who can
-// answer. This is the overconstraint check: the first version of the loop card
-// printed the rule against ending by asking directly above a worked example
-// whose better half ends in a question, and the CONTINUE TEST under both.
-func TestLoopRenderCarriesNothingThatAsks(t *testing.T) {
-	c, _, err := ParseCard(card.RulesJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	facts := map[string]bool{"mode_loop": true, "rule_cross_turn_repeat": true}
-	out := c.RenderFocus(facts, []Observation{{Rule: "cross_turn_repeat", N: 2}})
-	if out == "" {
-		t.Fatal("the loop lane renders nothing")
-	}
-	if !strings.Contains(out, "HANDOFF TEST") {
-		t.Errorf("the loop lane dropped its own test:\n%s", out)
-	}
-	if strings.Contains(out, "CONTINUE TEST") {
-		t.Errorf("the loop render carries the test for a reader who is present:\n%s", out)
-	}
-
-	// Nothing gated on a position may appear: those items all address somebody
-	// about to reply.
-	for _, p := range c.Wrong {
-		if strings.HasPrefix(strings.TrimPrefix(p.When, "fact:"), "at_") &&
-			strings.Contains(out, p.Right) {
-			t.Errorf("an at_* pair reached the loop render: %.60q", p.Right)
-		}
-	}
-	for _, tt := range c.Tests {
-		if strings.HasPrefix(strings.TrimPrefix(tt.When, "fact:"), "at_") &&
-			strings.Contains(out, tt.Name) {
-			t.Errorf("an at_* test reached the loop render: %s", tt.Name)
 		}
 	}
 }

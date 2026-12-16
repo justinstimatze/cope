@@ -1,14 +1,12 @@
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
-EFFIGY_PATH ?= ../effigy
 
-.PHONY: build install test rules check-rules check readme demo cards styles backfill pairs discriminate
+.PHONY: build install test check readme demo cards styles backfill pairs discriminate
 
 CARDS_DIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/cope/cards
 
-# build and install do not regenerate the card. card/rules.json is committed and
-# compiled into the binary, so a clone with no effigy checkout still builds —
-# which was not true while install depended on the rules target.
+# The card is embedded as .effigy source and translated at startup, so a clone
+# builds with nothing but Go.
 build:
 	go build $(LDFLAGS) -o bin/cope-gate ./cmd/cope-gate
 
@@ -17,14 +15,6 @@ install:
 
 test:
 	go test ./...
-
-# rules regenerates the JSON compiled into the binary. It goes through effigy,
-# which stays the authority on the notation: https://github.com/justinstimatze/effigy
-# The gate reads .effigy directly at runtime (internal/effigy) and a test holds
-# the two parsers to the same output, so this target is for the embedded card
-# rather than for anything a reader writes.
-rules:
-	EFFIGY_PATH=$(EFFIGY_PATH) python3 tools/card2json.py card/claude_voice.effigy card/rules.json
 
 # cards copies the demo cards where --card can find them by name. Nothing here
 # is required to use your own: drop any .effigy in $(CARDS_DIR) and it is a
@@ -48,19 +38,6 @@ cards:
 styles: build
 	@./bin/cope-gate --output-style
 	@for f in card/demo/*.effigy; do ./bin/cope-gate --rules "$$f" --output-style; done
-
-# check-rules fails when the committed JSON no longer matches the card it came
-# from. CI runs it, which is what makes "the rules being enforced and the rules
-# being injected cannot drift apart" a fact rather than a convention.
-check-rules:
-	@tmp=$$(mktemp) && trap 'rm -f "$$tmp"' EXIT && \
-	EFFIGY_PATH=$(EFFIGY_PATH) python3 tools/card2json.py card/claude_voice.effigy "$$tmp" >/dev/null && \
-	if diff -u card/rules.json "$$tmp"; then \
-		echo "card/rules.json is up to date"; \
-	else \
-		echo "card/rules.json is stale — run 'make rules' and commit the result" >&2; \
-		exit 1; \
-	fi
 
 backfill: build
 	./bin/cope-gate --backfill $(T)
@@ -86,15 +63,8 @@ PAIRFLAGS   ?= -test-pairs 20 -control-pairs 10
 pairs: build
 	@test -n "$(BASELINE)" || { echo "pairs needs BASELINE=<file>; see the comment above this target in the Makefile" >&2; exit 2; }
 	cd replay && go build -o ../bin/cope-replay .
-ifdef CARD
-	@tmp=$$(mktemp) && trap 'rm -f "$$tmp"' EXIT && \
-	EFFIGY_PATH=$(EFFIGY_PATH) python3 tools/card2json.py $(CARD) "$$tmp" >/dev/null && \
-	./bin/cope-replay -pairs -gate ./bin/cope-gate -rules "$$tmp" \
+	./bin/cope-replay -pairs -gate ./bin/cope-gate $(if $(CARD),-rules $(CARD)) \
 		-transcripts '$(TRANSCRIPTS)' -baseline $(BASELINE) -outdir $(PAIRS_OUT) $(PAIRFLAGS)
-else
-	./bin/cope-replay -pairs -gate ./bin/cope-gate \
-		-transcripts '$(TRANSCRIPTS)' -baseline $(BASELINE) -outdir $(PAIRS_OUT) $(PAIRFLAGS)
-endif
 
 # discriminate runs the blind discrimination test. Same generation as pairs —
 # two replies to the same real prompt under two different cards — but the reader
@@ -125,17 +95,8 @@ DISCFLAGS ?= -test-pairs 20 -control-pairs 10
 discriminate: build
 	@test -n "$(RIVAL)" || { echo "discriminate needs RIVAL=<file.effigy>, the second voice to be told apart from; see the comment above this target" >&2; exit 2; }
 	cd replay && go build -o ../bin/cope-replay .
-	@set -e; \
-	rules=""; rival=""; \
-	trap 'rm -f "$$rules" "$$rival"' EXIT; \
-	rival=$$(mktemp); \
-	EFFIGY_PATH=$(EFFIGY_PATH) python3 tools/card2json.py $(RIVAL) "$$rival" >/dev/null; \
-	if [ -n "$(CARD)" ]; then \
-		rules=$$(mktemp); \
-		EFFIGY_PATH=$(EFFIGY_PATH) python3 tools/card2json.py $(CARD) "$$rules" >/dev/null; \
-	fi; \
 	./bin/cope-replay -pairs -discriminate -gate ./bin/cope-gate \
-		$${rules:+-rules $$rules} -rival "$$rival" \
+		$(if $(CARD),-rules $(CARD)) -rival $(RIVAL) \
 		-transcripts '$(TRANSCRIPTS)' -outdir $(DISC_OUT) $(DISCFLAGS)
 
 # check scores prose against the card — the same pass a reply gets at Stop.

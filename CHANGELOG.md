@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **The mid-session reminder is removed.** A 68,866-turn A/B found a rate
+  ratio of 1.004 against no reminder, and a blind check of 40 judgments on
+  replies already written preferred the held-back side 22 to 16
+  (`MEASUREMENTS.md`, "The reminder, retired"). The `UserPromptSubmit` hook is
+  now `--catchup`, which keeps the scoring of each reply's close and injects
+  nothing. `--refresher` still parses as its old name, and `--ab`,
+  `--ab-arms`, `--refresh-every` and `--display` are accepted and ignored, so a
+  hook entry from an older `--setup` keeps working. Gone with it: `--ab-report`,
+  `--render-arm`, `--render-for`, `--render-lane`, the turn log, the
+  `cope-replay` arm mode, and the `MessageDisplay` entry, whose transform table
+  had been empty since `bold_label` came out.
+- **No Python in the build.** The binary embeds `card/claude_voice.effigy` and
+  translates it at startup through effigy's Go notation reader, the path every
+  other card already took. `card/rules.json`, `tools/card2json.py`, `make
+  rules`, `make check-rules` and the CI job that ran them are gone. The Go
+  translation matched the committed JSON exactly before it was deleted.
+  `make pairs` and `make discriminate` pass `.effigy` cards straight through,
+  and `cope-follow` reads the card with the new `--card-json`.
+- README: new neighbours (claude-terse, the file linters, stop-slop,
+  i-have-adhd, the ASD-STE100 skills, Claude Code's built-in Concise style).
+
 - **`follow/`: keeping up with Wikipedia's "Signs of AI writing."** A weekly
   job (`cope-follow`, systemd timer in `contrib/systemd/`) repeats what v0.7.0
   did by hand. It fingerprints the description of each section that could

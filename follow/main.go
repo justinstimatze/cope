@@ -222,7 +222,7 @@ func readDue(ctx context.Context, repo, root, dir string, days int, due []sectio
 		return err
 	}
 	defer ws.close()
-	rulesJSON, err := os.ReadFile(filepath.Join(ws.dir, "card", "rules.json"))
+	rulesJSON, err := run(ws.dir, nil, "go", "run", "./cmd/cope-gate", "-card-json")
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ func readDue(ctx context.Context, repo, root, dir string, days int, due []sectio
 	if err != nil {
 		return err
 	}
-	catalogue, err := existingRules(rulesJSON, ids)
+	catalogue, err := existingRules([]byte(rulesJSON), ids)
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func readDue(ctx context.Context, repo, root, dir string, days int, due []sectio
 		if b.admits(m) {
 			verdict = "in the band"
 			if !dryRun {
-				url, err := ws.propose(p, s, m, b, rev, effigyCheckout(ws, dir))
+				url, err := ws.propose(p, s, m, b, rev)
 				if err != nil {
 					verdict += "; PR failed: " + err.Error()
 				} else {
@@ -282,24 +282,6 @@ func readDue(ctx context.Context, repo, root, dir string, days int, due []sectio
 			head, p.ID, p.Pattern, m.Hit, m.Replies, m.Per1k, m.Projects, verdict, p.Why, p.Reason, samples.String()))
 	}
 	return nil
-}
-
-var effigyRefRE = regexp.MustCompile(`repository: justinstimatze/effigy[\s\S]*?ref: (v[0-9.]+)`)
-
-// effigyCheckout returns a clone of the effigy release CI pins, so the
-// regenerated rules.json matches what CI regenerates.
-func effigyCheckout(ws *workspace, dir string) string {
-	ref := "v0.7.1"
-	if b, err := os.ReadFile(filepath.Join(ws.dir, ".github", "workflows", "ci.yml")); err == nil {
-		if m := effigyRefRE.FindSubmatch(b); m != nil {
-			ref = string(m[1])
-		}
-	}
-	path := filepath.Join(dir, "effigy-"+ref)
-	if _, err := os.Stat(path); err != nil {
-		run(dir, nil, "git", "clone", "-q", "--depth", "1", "--branch", ref, "https://github.com/justinstimatze/effigy", path)
-	}
-	return path
 }
 
 // report appends one dated block per run to a local markdown file. It holds

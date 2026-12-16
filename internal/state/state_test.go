@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -83,34 +82,6 @@ func TestTopIsStableUnderTies(t *testing.T) {
 	}
 }
 
-func TestFactsNameThePositionAndTheLiveRules(t *testing.T) {
-	s := &Session{ID: "x"}
-	now := time.Now()
-	s.Record("", []string{"bold_label", "bold_label"}, 10, now)
-	s.Record("", []string{"bold_label", "flip"}, 10, now)
-	s.Record("", []string{"clause_symmetry"}, 10, now)
-
-	// bold_label fired 3x; clause_symmetry and flip tied at 1 and the tie
-	// breaks on name, so clause_symmetry takes the second slot.
-	f := s.Facts("prompt", 2)
-	for _, want := range []string{"at_prompt", "rule_bold_label", "rule_clause_symmetry"} {
-		if !f[want] {
-			t.Errorf("facts missing %q: %v", want, f)
-		}
-	}
-	if f["rule_flip"] {
-		t.Error("a rule outside the top N leaked into the fact set")
-	}
-	// Top reads 0 as "no limit"; Facts must read it as "no rules", or a caller
-	// asking for nothing would be handed everything.
-	if got := s.Facts("", 0); len(got) != 0 {
-		t.Errorf("Facts(_, 0) should be empty, got %v", got)
-	}
-	if got := s.Facts("prompt", 0); len(got) != 1 || !got["at_prompt"] {
-		t.Errorf("Facts(pos, 0) should carry the position only, got %v", got)
-	}
-}
-
 // A turn is scored twice — once at Stop against a transcript missing the
 // reply's closing block, once at the next prompt with the whole thing. The
 // second pass must correct the first rather than count as another turn.
@@ -159,108 +130,6 @@ func TestAnEmptyKeyAlwaysAppends(t *testing.T) {
 	}
 	if _, ok := s.Scored(""); ok {
 		t.Error("Scored should never claim to know an unkeyed turn")
-	}
-}
-
-// The experiment alternates so the arms balance exactly and cover equal
-// stretches of the session, and it opens on a side chosen by the session id so
-// the first window is not always the same arm.
-func TestWindowsAlternateAndBalance(t *testing.T) {
-	s := &Session{ID: "session-one"}
-	counts := map[string]int{}
-	prev := ""
-	for i := range 20 {
-		arm := s.NextWindow(DefaultArms)
-		if arm != ArmInject && arm != ArmHold {
-			t.Fatalf("window %d landed on %q", i, arm)
-		}
-		if arm == prev {
-			t.Errorf("window %d repeated %q; the arms should alternate", i, arm)
-		}
-		prev = arm
-		counts[arm]++
-	}
-	if counts[ArmInject] != counts[ArmHold] {
-		t.Errorf("arms are unbalanced after 20 windows: %v", counts)
-	}
-	if s.Windows != 20 {
-		t.Errorf("window count is %d, want 20", s.Windows)
-	}
-	if s.Arm != prev {
-		t.Errorf("Arm is %q but the last window was %q", s.Arm, prev)
-	}
-
-	// Sessions should not all open on the same side.
-	opening := map[string]bool{}
-	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		opening[(&Session{ID: id}).NextWindow(DefaultArms)] = true
-	}
-	if len(opening) != 2 {
-		t.Error("every session opened on the same arm; the id is not deciding anything")
-	}
-}
-
-// A third arm has to divide the windows as evenly as two did, or the arm that
-// draws the short straw carries a wider interval for the whole run.
-func TestAThirdArmStillBalances(t *testing.T) {
-	arms := []string{ArmInject, ArmHold, ArmPositive}
-	s := &Session{ID: "session-one"}
-	counts := map[string]int{}
-	for range 30 {
-		counts[s.NextWindow(arms)]++
-	}
-	for _, arm := range arms {
-		if counts[arm] != 10 {
-			t.Errorf("30 windows over 3 arms gave %v, want 10 each", counts)
-			break
-		}
-	}
-
-	// Consecutive windows must land on different arms, or a session with few
-	// windows could spend its whole run on one of them.
-	seen := map[string]bool{}
-	prev := ""
-	fresh := &Session{ID: "session-two"}
-	for i := range 6 {
-		arm := fresh.NextWindow(arms)
-		if arm == prev {
-			t.Errorf("window %d repeated %q", i, arm)
-		}
-		prev = arm
-		seen[arm] = true
-	}
-	if len(seen) != 3 {
-		t.Errorf("six windows over three arms reached only %v", seen)
-	}
-}
-
-// A miswired flag must cost the experiment and not the prompt, so an empty arm
-// list falls back rather than dividing by zero.
-func TestNoArmsFallsBackInsteadOfPanicking(t *testing.T) {
-	s := &Session{ID: "x"}
-	arm := s.NextWindow(nil)
-	if arm != ArmInject && arm != ArmHold {
-		t.Errorf("empty arm list gave %q, want one of the defaults", arm)
-	}
-}
-
-// The experiment's fields must stay out of a session that is not running it,
-// so an ordinary state file is unchanged by the feature existing.
-func TestWindowsAreAbsentUntilTheExperimentRuns(t *testing.T) {
-	dir := t.TempDir()
-	s := Load(dir, "quiet")
-	s.Record("k", []string{"flip"}, 10, time.Now())
-	if err := s.Save(dir); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "session-quiet.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"windows", "arm", "inject_chars", "inject_named"} {
-		if strings.Contains(string(raw), field) {
-			t.Errorf("%q is in a state file for a session not running the experiment: %s", field, raw)
-		}
 	}
 }
 
