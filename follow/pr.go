@@ -84,9 +84,8 @@ func insertRule(card string, p proposal) (string, error) {
 	return card[:end] + entry + card[end:], nil
 }
 
-// propose commits the rule on a new branch and opens a draft PR. effigy is a
-// checkout of the effigy release CI pins, which regenerates card/rules.json.
-func (w *workspace) propose(p proposal, s section, m measurement, b band, rev int64, effigy string) (string, error) {
+// propose commits the rule on a new branch and opens a draft PR.
+func (w *workspace) propose(p proposal, s section, m measurement, b band, rev int64) (string, error) {
 	cardPath := filepath.Join(w.dir, "card", "claude_voice.effigy")
 	card, err := os.ReadFile(cardPath)
 	if err != nil {
@@ -102,14 +101,13 @@ func (w *workspace) propose(p proposal, s section, m measurement, b band, rev in
 	w.branch = "follow/" + p.ID
 	steps := [][]string{
 		{"git", "switch", "-q", "-c", w.branch},
-		{"python3", "tools/card2json.py", "card/claude_voice.effigy", "card/rules.json"},
 		{"go", "test", "./..."},
-		{"git", "add", "card/claude_voice.effigy", "card/rules.json"},
+		{"git", "add", "card/claude_voice.effigy"},
 		{"git", "commit", "-q", "-m", fmt.Sprintf("Add %s from Wikipedia's Signs of AI writing (draft)\n\nSection %q, revision %d. %.1f per 1k replies over %d replies, %d projects.", p.ID, s.Key, rev, m.Per1k, m.Replies, m.Projects)},
 		{"git", "push", "-q", "-u", "origin", w.branch},
 	}
 	for _, st := range steps {
-		if _, err := run(w.dir, []string{"EFFIGY_PATH=" + effigy}, st[0], st[1:]...); err != nil {
+		if _, err := run(w.dir, nil, st[0], st[1:]...); err != nil {
 			return "", err
 		}
 	}

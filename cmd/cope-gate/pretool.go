@@ -3,9 +3,8 @@ package main
 // The PreToolUse entry: the one place cope sees prose that is not a reply.
 //
 // Every other hook here reads the conversation. Stop scores the turn just
-// written, the refresher restates what has been firing, MessageDisplay rewrites
-// what the reader sees — all of them are about the text between one person and
-// this session. A ticket description posted through an MCP tool never touches
+// written and the prompt-time catch-up scores its close — both are about the
+// text between one person and this session. A ticket description posted through an MCP tool never touches
 // that surface. It is written inside a turn, goes out mid-turn, and is read
 // days later by somebody who was not here. Until this file existed cope could
 // not see it at all: internal/scan reaches prose through the Stop transcript,
@@ -38,11 +37,9 @@ package main
 // matches, and the key is the transcript id of the prompt that opened the turn
 // — so a mid-turn scan carrying that key would overwrite the turn's real reply
 // score, and passing an empty key appends a phantom turn into a 20-turn window
-// instead. Downstream, Top feeds the refresher, so ticket prose would decide
-// which card items get restated to somebody writing chat replies, and
-// PriorPhrases would call a construction repeated across two audiences. None of
-// that is worth a deduplicated warning, so this path reads no session file and
-// writes none. Per-write feedback repeats. That is the correct amount.
+// instead. Downstream, PriorPhrases would call a construction repeated across
+// two audiences. None of that is worth a deduplicated warning, so this path
+// reads no session file and writes none. Per-write feedback repeats. That is the correct amount.
 //
 // It scores in the external lane, not the interactive one. See
 // scan.LaneExternal: four rules measure an ending for a reader who can answer

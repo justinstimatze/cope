@@ -11,7 +11,6 @@ package state
 
 import (
 	"encoding/json"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,92 +45,17 @@ type Turn struct {
 }
 
 // Session is the rolling record for one Claude Code session.
-//
-// Windows, Arm, InjectChars and InjectNamed belong to the mid-session
-// experiment and stay empty unless it is running. See NextWindow.
 type Session struct {
-	ID      string `json:"id"`
-	Turns   int    `json:"turns"`
-	Chars   int    `json:"chars"`
-	Recent  []Turn `json:"recent"`
-	Windows int    `json:"windows,omitempty"`
-	Arm     string `json:"arm,omitempty"`
+	ID     string `json:"id"`
+	Turns  int    `json:"turns"`
+	Chars  int    `json:"chars"`
+	Recent []Turn `json:"recent"`
 
 	// Lane is how the most recent turn was asked for — see transcript.LaneLoop.
 	// It is on the session rather than the turn because the reader it decides
 	// things for is the one arriving at the next prompt, and a session that has
 	// entered a loop stays in one until a person types something.
 	Lane string `json:"lane,omitempty"`
-
-	// The shape of the last window's injection, carried so that a turn
-	// written under it can be logged with what it actually saw.
-	InjectChars int      `json:"inject_chars,omitempty"`
-	InjectNamed []string `json:"inject_named,omitempty"`
-}
-
-// The sides of the experiment. Every arm carries the SessionStart card, so what
-// is being compared is the sliced mid-session injection against nothing —
-// which is the question, since the card alone is what a pasted file already
-// does.
-//
-// ArmPositive is the same slice with its anti-patterns removed: the better
-// halves of the wrong/better pairs and the passing examples, and none of the
-// prohibitions or the worse lines. It exists to separate "a reminder helped"
-// from "a reminder that quotes the bad version put the bad version in reach".
-// It is shorter than ArmInject by construction, which is a second difference
-// riding along with the first — see InjectChars, which is logged so the two can
-// be told apart afterwards.
-const (
-	ArmInject   = "inject"
-	ArmHold     = "hold"
-	ArmPositive = "positive"
-)
-
-// DefaultArms is the pair the experiment runs unless told otherwise. Changing
-// this changes what accumulated data means, so a third arm is opt-in: turns
-// already collected under two arms stay comparable to turns collected later.
-var DefaultArms = []string{ArmInject, ArmHold}
-
-// NextWindow advances to the next refresher window and returns the arm it
-// lands on.
-//
-// Alternating rather than tossing a coin. It balances exactly, it spaces the
-// arms evenly through the session, and it cannot drift with time-in-session
-// the way independent draws can. The session id decides which arm a session
-// opens on, so the first window is not always the same one.
-//
-// Randomising by session instead would leave project and task as uncontrolled
-// variance across an N of a few dozen. Alternating within a session holds both
-// fixed. Guidance injected in one window does carry into the next, and that
-// carry-over pulls the arms together, so the design can understate a real
-// effect and cannot manufacture one.
-//
-// An empty arm list falls back to DefaultArms rather than dividing by zero: a
-// miswired flag should cost the experiment, not the prompt.
-func (s *Session) NextWindow(arms []string) string {
-	if len(arms) == 0 {
-		arms = DefaultArms
-	}
-	s.Windows++
-	s.Arm = arms[(int(hash32(s.ID))+s.Windows)%len(arms)]
-	return s.Arm
-}
-
-// RecordInjection stores the shape of what the last window injected, so a turn
-// written under it can be logged with the reminder that produced it.
-//
-// Without this an arm is only a name. Two arms can differ in what they say, how
-// long they are, and which rules they speak to, and a rate ratio between them
-// cannot say which of the three did the work.
-func (s *Session) RecordInjection(chars int, named []string) {
-	s.InjectChars = chars
-	s.InjectNamed = named
-}
-
-func hash32(s string) uint32 {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(s))
-	return h.Sum32()
 }
 
 func path(dir, id string) string { return filepath.Join(dir, "session-"+id+".json") }
@@ -266,41 +190,6 @@ func (s *Session) Top(n int) []Count {
 		out = out[:n]
 	}
 	return out
-}
-
-// Facts renders the session as the fact set the card's @when gates read.
-//
-// position is the injection point and renders as at_start / at_prompt. It was
-// pos_ until a generated README read "pos_prompt" as "the positive-prompt
-// fact", which is what an ambiguous abbreviation earns.
-//
-// topRules of zero or less means no rule facts at all. Top reads the same
-// argument as "no limit", which is the opposite, and a caller that wanted an
-// empty slice would otherwise get every rule in the window. The two meanings
-// are kept apart here rather than in the reader's head.
-func (s *Session) Facts(position string, topRules int) map[string]bool {
-	f := map[string]bool{}
-	// mode_* is the third namespace: not where the injection sits and not what
-	// the writer has been doing, but what kind of session this is. It replaces
-	// the position rather than joining it, because every at_prompt item is
-	// written for a reader who is about to answer — the CONTINUE TEST and the
-	// pair whose better half ends in a question. Carrying those into a lane
-	// that must not end by asking would put the card on both sides of the same
-	// question, which is the overconstraint failure it exists to avoid.
-	switch {
-	case s.Lane == LaneLoop:
-		f["mode_loop"] = true
-	case position != "":
-		f["at_"+position] = true
-	}
-
-	if topRules <= 0 {
-		return f
-	}
-	for _, c := range s.Top(topRules) {
-		f["rule_"+c.Rule] = true
-	}
-	return f
 }
 
 // Prune drops session files untouched for a week. Sessions end without a

@@ -54,7 +54,7 @@ The hooks block of `~/.claude/settings.json`:
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "cope-gate --refresher" }
+          { "type": "command", "command": "cope-gate --catchup" }
         ]
       }
     ],
@@ -70,9 +70,9 @@ The hooks block of `~/.claude/settings.json`:
 }
 ```
 
-Hook payoff. `Stop` buys a score on the reply after it is written. `UserPromptSubmit` buys a mid-session restatement of the rules that have actually been firing, which a file written once cannot do. The voice works without either; these are the measurement half.
+Hook payoff. `Stop` buys a score on the reply after it is written. `UserPromptSubmit` buys a score on the close of that reply, which `Stop` cannot see. The voice works without either; these are the measurement half.
 
-Two notes on the commands. They assume `go install`'s target directory is on `PATH` in the environment the hook runs in, and a hook that silently does nothing usually wants the absolute path instead. A clone builds with `make install` and needs no effigy checkout, because `card/rules.json` is committed and compiled in.
+Two notes on the commands. They assume `go install`'s target directory is on `PATH` in the environment the hook runs in, and a hook that silently does nothing usually wants the absolute path instead. A clone builds with `make install` and needs nothing but Go, because the card is embedded as `.effigy` source and translated at startup.
 
 `--inject` is the superseded delivery, kept for anyone who wants it, and it stands down on its own when a cope output style is active.
 
@@ -90,9 +90,9 @@ The shortest way to see what a card does without writing one is [`demo/README.md
 
 `Stop`. Scores the reply just written and appends which rules fired to the session's rolling state, plus one record per violation to the log.
 
-`UserPromptSubmit`. Reads the rolling state — not the violations log — and injects the card items gated on what has been firing, naming the counts. Falls back to the standing `CONTINUE TEST` when the session has no history yet, and stays quiet until the last injection has aged past `--refresh-every`.
+`UserPromptSubmit`. Scores the close of the previous reply. Claude Code appends a reply's last block after the `Stop` hook has run, so `Stop` scores a reply without its ending, which is where `dangling_end` and the last ask live. This pass reports only what `Stop` could not have seen, and puts nothing else into the prompt.
 
-Gated injection. Mid-session text chosen from measured output rather than fixed in advance, which a pasted `CLAUDE.md` cannot do. One mechanism, not a guarantee: the A/B in this repo does not separate the refresher from no refresher.
+The mid-session reminder is gone. This hook used to restate, every half hour, the card items a session had been breaking. Over 68,866 turns the reminder against no reminder scored a rate ratio of 1.004, and in a blind check of 40 judgments on replies already written, the replies without it were preferred 22 to 16. Neither test could tell it from nothing, so it was removed (`MEASUREMENTS.md`). `--refresher` still parses, as an old name for `--catchup`.
 
 ## The notation, and the neighbours
 
@@ -103,6 +103,14 @@ Gated injection. Mid-session text chosen from measured output rather than fixed 
 [`humanizer`](https://github.com/blader/humanizer). A skill, by a different author, that rewrites AI-sounding prose against 35 patterns taken from Wikipedia's "Signs of AI writing", the page WikiProject AI Cleanup maintains. Compare cope, which fires at a hook, scores what was already written, and edits nothing; `humanizer` is called on a text and hands back a rewrite, its pattern list is the wider one, and a reader who wants a rewrite rather than a score should go there. The formatting patterns are where the two disagree on purpose: cope's `bold_label` rule banned humanizer's bold mini-headings until 52 blind pairs put bold and bullets among the three things that decided a reply for this repo's reader, and the rule was deleted rather than tuned.
 
 [`caveman`](https://github.com/JuliusBrussee/caveman). A separate project, by a different author, that compresses agent replies to cut output tokens — a fourth axis. cope shapes prose, `basanite` tracks vocabulary, `humanizer` rewrites, `caveman` shortens. A reader wanting fewer tokens rather than different structure goes there instead.
+
+[`claude-terse`](https://github.com/lowenbjer/claude-terse). The closest neighbour. An output style plus a 576-character reminder added to every prompt, and a `SubagentStart` hook that hands subagents the same rules, which an output style does not reach. Its README reports 61 to 90 percent fewer judge-counted style violations than plain Claude Code on a public prompt set, depending on the model. That benchmark measures the whole package against nothing. cope measured a reminder on its own against no reminder and found no difference, so the two results do not conflict, and a reader who wants shorter replies with a published benchmark should look there.
+
+File linters. [`writinglint`](https://github.com/NikhilVerma/writinglint), [`vale-agent-prose`](https://github.com/dteirney/vale-agent-prose), [`plain-english`](https://github.com/nordscope-fi/plain-english) and [`simple-english`](https://github.com/TonyCTHsu/simple-english) lint the prose an agent writes into files, comments and commits, several of them as Claude Code hooks; `plain-english` also covers Copilot, Codex, Cursor and Mistral Vibe. `writinglint` has dependency-graph rules, which reach constructions a surface pattern cannot. cope's own file check, `--posttool`, is opt-in per project, and its weight is on the chat reply.
+
+Skills the model applies when called. [`stop-slop`](https://github.com/hardikpandya/stop-slop) strips AI tells. [`i-have-adhd`](https://github.com/ayghri/i-have-adhd) puts the action first; this card puts the ask last, because its reader re-enters from the bottom of the terminal, and the two agree only that the action must not sit in the middle. The ASD-STE100 skills, [`asd-ste100-skill`](https://github.com/danyuchn/asd-ste100-skill) and [`SimpleEnglish`](https://github.com/AminBlg/SimpleEnglish) among many, bring the controlled vocabulary of aerospace maintenance manuals. That gives a word-level rule a citable reason, but the one checked here, "lives in" for "is in", runs at 0.06 per 1,000 words in this corpus, too rare to earn a rule.
+
+[`Concise`](https://code.claude.com/docs/en/output-styles). Claude Code's built-in output style, which leads with the result and drops preamble and recaps. It is the baseline a card should beat, and cope has not been measured against it yet.
 
 ## The rules
 
@@ -147,20 +155,18 @@ Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadt
 
 | Flag | Default | Does |
 | --- | --- | --- |
-| `--ab` | `false` | rotate refresher windows through each variant in turn, recording which one a turn was written under |
-| `--ab-arms` | (empty) | comma-separated variants to rotate through, implying `-ab` (default `inject,hold`; `positive` is the third) |
-| `--ab-report` | (empty) | read a turn log and report how each variant did; `-` reads the default path |
 | `--author-docs` | `false` | print a prompt for writing this repo's docs: the card, the introspected facts, the sections |
 | `--backfill` | (empty) | score every assistant turn in this transcript and exit |
 | `--block` | `false` | exit 2 on a violation whose action is reject (default warn-only) |
 | `--card` | (empty) | name of an installed card to write in, from the cards directory; also `$COPE_CARD` |
 | `--card-from-sample` | (empty) | print a prompt for writing a card from this writing sample; `-` reads stdin |
+| `--card-json` | `false` | print the built-in card as the JSON the gate reads, and exit |
 | `--cards` | `false` | list the installed cards with the aim each one states, and exit |
+| `--catchup` | `false` | `UserPromptSubmit` entry: score the close of the last reply, which the `Stop` hook saw only part of |
 | `--check` | (empty) | score a prose file against the card and exit; `-` reads stdin; comma-separated for more than one |
 | `--check-lane` | (empty) | score `-check` in the given lane: `interactive` (default), `loop`, or `external` |
 | `--describe` | `false` | print the card's voice as a target to recognise: the aim and the register, without the machinery |
-| `--display` | `false` | `MessageDisplay` entry: rewrite what the reader sees, leaving the transcript alone |
-| `--display-preview` | `false` | read prose on stdin and print it as `--display` would rewrite it |
+| `--docs-hook` | `false` | with `--setup`, also wire the `PostToolUse` entry — off by default because it runs globally, in every project, the moment it is on |
 | `--dry-run` | `false` | with `--setup`, print what would change and write nothing |
 | `--inject` | `false` | print the card as prompt text for a `SessionStart` hook |
 | `--json` | `false` | with `-check`, print one JSON object per line instead of prose |
@@ -168,12 +174,9 @@ Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadt
 | `--min-cv` | `0.35` | flag paragraph-length coefficient of variation below this |
 | `--output-style` | `false` | write the card to `~/.claude/output-styles` as a Claude Code output style, which puts it in the system prompt rather than in one turn-zero message |
 | `--output-style-dir` | (empty) | directory to write the output style into (default `~/.claude/output-styles`) |
+| `--posttool` | `false` | `PostToolUse` entry: score a `.md` file just written by `Write` or `Edit`, warn-only |
 | `--pretool` | `false` | `PreToolUse` entry: score the prose an external write is about to post, warn-only |
-| `--refresh-every` | `30m0s` | minimum age of the last card or refresher injection before the refresher fires |
-| `--refresher` | `false` | `UserPromptSubmit` entry: inject the compact reminder once the last injection has aged |
-| `--render-arm` | (empty) | print the mid-session reminder one variant would inject, and exit |
-| `--render-for` | (empty) | comma-separated rule ids to render `-render-arm` against |
-| `--render-lane` | (empty) | render `-render-arm` as the given lane sees it: `interactive` (default) or `loop` |
+| `--refresher` | `false` | old name for `--catchup`; the reminder it used to print is gone |
 | `--rules` | (empty) | read the card from this `.effigy` or `.json` file instead of the one built into the binary |
 | `--setup` | `false` | emit the output style and wire the hooks, then print the one step left |
 | `--version` | `false` | print version and exit |
@@ -182,13 +185,11 @@ Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadt
 
 `$XDG_STATE_HOME/cope/violations.jsonl`, mode `0600`. One JSON record per violation, carrying the matched text and about 70 characters either side. The log quotes replies back.
 
-`$XDG_STATE_HOME/cope/refresher-<session-id>`, mode `0600`. An empty file whose mtime is the refresher clock.
-
-`$XDG_STATE_HOME/cope/session-<session-id>.json`, mode `0600`. The rolling record the mid-session injection is chosen from: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts.
+`$XDG_STATE_HOME/cope/session-<session-id>.json`, mode `0600`. The rolling record `cross_turn_repeat` and the catch-up read: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts.
 
 ## Editing the card
 
-`card/claude_voice.effigy`. The shipped card, in effigy notation, with `effigy` owning the grammar. `make rules` regenerates `card/rules.json`, and `make check-rules` is what CI runs, so the enforced rules and the injected rules cannot drift.
+`card/claude_voice.effigy`. The shipped card, in effigy notation, with `effigy` owning the grammar. The binary embeds the `.effigy` source and translates it at startup, so the enforced rules and the injected rules come from one file and cannot drift.
 
 The `NEVER` budget, 10. Anything over it is reported at load rather than dropped silently. The budget is charged against each injection separately and not against the card file, since the always-on rules and the evidence-gated ones print through different paths and no code path renders their union — so a card may hold more `NEVER` rules in total than the budget and still be healthy.
 
@@ -217,7 +218,6 @@ The largest limit is the one the voicing-and-structure split above describes. A 
 | Path | What |
 | --- | --- |
 | `card/claude_voice.effigy` | the shipped card, in effigy notation |
-| `card/rules.json` | generated from it; embedded in the binary |
 | `card/demo/` | other cards, each written to sound like something else |
 | `cmd/cope-gate/` | the hook binary |
 | `internal/scan/` | the structure rules, the card's regex rules, and the card renderer |

@@ -9,7 +9,7 @@ import (
 // maxNeverRules mirrors effigy.prompt.MAX_NEVER_RULES (effigy v0.3.1):
 // stope phase-probe data showed LLMs reliably attend to ~7-10 same-weight
 // constraints, and rules beyond that silently lose attention rather than
-// erroring. card2json.py pulls ast.never_would_say straight through with no
+// erroring. The translator passes never_would_say straight through with no
 // cap, so this repo would otherwise be exposed to the exact failure effigy's
 // own history already paid for.
 const maxNeverRules = 10
@@ -40,7 +40,7 @@ func stripInlineExamples(s string) string {
 
 // prioritizeNever ports effigy.prompt's never-rule budget: CRITICAL-prefixed
 // rules sort first, the list is capped at maxNeverRules, and inline examples
-// are stripped from what survives. Applied here rather than in card2json.py
+// are stripped from what survives. Applied here rather than in the translator
 // because this is cope's equivalent of effigy's build_static_context — the
 // point where the card becomes prompt text, not where it's compiled.
 //
@@ -325,168 +325,10 @@ func (c *Card) render(facts map[string]bool) string {
 	return b.String()
 }
 
-// refresherTest names the card test the mid-session refresher is built from.
-// The refresher deliberately renders one test, not the card: the full card
-// re-arrives at every SessionStart (startup, resume, compact), and the dead
-// stretch between compacts needs a reminder, not a second copy. Anthropic's
-// Opus 5 prompting guidance recommends exactly this shape — a short reminder
-// of the wanted style near the end of a long context.
-const refresherTest = "CONTINUE TEST"
-
 // Observation is one rule and how often it has fired recently. main builds
 // these from internal/state; scan stays free of that dependency so the card
 // renderer can be used without a session on disk.
 type Observation struct {
 	Rule string
 	N    int
-}
-
-// RenderFocus is the mid-session injection, narrowed to what this session has
-// been getting wrong.
-//
-// This is the only thing cope renders that a pasted CLAUDE.md cannot: the text
-// is chosen from the writer's own measured output rather than fixed by an
-// author in advance. Items gated on rule_<id> appear when that rule has been
-// firing, and the counts are stated so the reminder is about something that
-// happened rather than something that might.
-//
-// Returns "" when nothing has fired and no gated item matches. The caller falls
-// back to RenderRefresher, so a quiet session gets the standing reminder rather
-// than an empty block or a fabricated complaint.
-func (c *Card) RenderFocus(facts map[string]bool, observed []Observation) string {
-	return c.renderFocus(facts, observed, false)
-}
-
-// RenderFocusPositive is the same slice with every anti-pattern taken out: the
-// better half of each wrong/better pair and the passing examples, and none of
-// the prohibitions, none of the worse lines, and no rule names.
-//
-// It is the second arm of the question the first experiment could not answer.
-// A reminder against opening on a bold label has to write "bold label" down,
-// and the card's pairs print the bad version next to the good one — so a null
-// or a backwards result has two readings, and only one of them is about the
-// reminder failing to land. This render keeps the selection (which examples
-// appear is still gated on what fired) and drops the naming.
-//
-// The counts stay out for the same reason. "bold_label ×3" is the anti-pattern
-// in the fewest possible characters.
-func (c *Card) RenderFocusPositive(facts map[string]bool, observed []Observation) string {
-	return c.renderFocus(facts, observed, true)
-}
-
-func (c *Card) renderFocus(facts map[string]bool, observed []Observation, positive bool) string {
-	var items strings.Builder
-
-	// Prohibitions are anti-patterns however politely they are worded, so the
-	// positive render has no equivalent block and simply drops them.
-	if !positive {
-		// prioritizeNever has already dropped what this fact set does not
-		// activate; the remaining filter keeps the always-on rules out, since
-		// those arrived with the SessionStart card and restating them is what
-		// a pasted file already does.
-		kept, _ := c.neverFor(facts, true)
-		for _, n := range kept {
-			fmt.Fprintf(&items, "  - %s\n", n.Text)
-		}
-	}
-	var pairs strings.Builder
-	for _, p := range c.Wrong {
-		if p.When == "" || !active(p.When, facts) {
-			continue
-		}
-		if positive {
-			// The why explains the worse line, so it goes with it.
-			fmt.Fprintf(&pairs, "  %s\n", p.Right)
-			continue
-		}
-		fmt.Fprintf(&pairs, "  worse:  %s\n  better: %s\n", p.Wrong, p.Right)
-		if p.Why != "" {
-			fmt.Fprintf(&pairs, "  why:    %s\n", p.Why)
-		}
-	}
-	var tests strings.Builder
-	for _, t := range c.Tests {
-		if t.When == "" || !active(t.When, facts) {
-			continue
-		}
-		if positive {
-			// The question names the failure it tests for; the passes do not.
-			for _, pass := range t.Pass {
-				fmt.Fprintf(&tests, "  %s\n", pass)
-			}
-			continue
-		}
-		fmt.Fprintf(&tests, "  %s — %s\n", t.Name, t.Question)
-		for _, pass := range t.Pass {
-			fmt.Fprintf(&tests, "      passes: %s\n", pass)
-		}
-	}
-
-	if items.Len() == 0 && pairs.Len() == 0 && tests.Len() == 0 {
-		return ""
-	}
-
-	var b strings.Builder
-	b.WriteString("<voice-refresher>\n")
-	if positive {
-		// No counts. A rule name is the anti-pattern in the fewest possible
-		// characters, and this render exists to hold that out.
-		b.WriteString("Mid-session reminder — sentences in the register to write in:\n")
-		b.WriteString(pairs.String())
-		if tests.Len() > 0 {
-			b.WriteString(tests.String())
-		}
-		b.WriteString("</voice-refresher>\n")
-		return b.String()
-	}
-	if len(observed) > 0 {
-		parts := make([]string, 0, len(observed))
-		for _, o := range observed {
-			parts = append(parts, fmt.Sprintf("%s ×%d", o.Rule, o.N))
-		}
-		fmt.Fprintf(&b, "Scored in your recent replies: %s.\n\n", strings.Join(parts, ", "))
-	}
-	if items.Len() > 0 {
-		b.WriteString("Never:\n")
-		b.WriteString(items.String())
-	}
-	if pairs.Len() > 0 {
-		b.WriteString("\nSame content, written worse and better:\n")
-		b.WriteString(pairs.String())
-	}
-	if tests.Len() > 0 {
-		b.WriteString("\nApply before sending:\n")
-		b.WriteString(tests.String())
-	}
-	b.WriteString("</voice-refresher>\n")
-	return b.String()
-}
-
-// RenderRefresher returns the compact mid-session reminder, or "" when the
-// card carries no test by the refresher's name. TestShippedCardHasARefresher
-// pins the shipped card against that silent empty.
-func (c *Card) RenderRefresher() string {
-	for _, t := range c.Tests {
-		if t.Name != refresherTest {
-			continue
-		}
-		var b strings.Builder
-		b.WriteString("<voice-refresher>\nMid-session reminder — the ending is a decision surface. ")
-		b.WriteString(t.Question)
-		if len(t.Pass) > 0 {
-			b.WriteString("\nEndings that pass: ")
-			// Raw, like the full card's pass lines: the card author already
-			// quotes example sentences, so %q would double-wrap them.
-			for i, p := range t.Pass {
-				if i > 0 {
-					b.WriteString("  /  ")
-				}
-				b.WriteString(p)
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString("</voice-refresher>\n")
-		return b.String()
-	}
-	return ""
 }

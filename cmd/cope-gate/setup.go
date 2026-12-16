@@ -84,7 +84,7 @@ func setupHooks(self string, docsHook bool) map[string]any {
 		}},
 		"UserPromptSubmit": []any{map[string]any{
 			"hooks": []any{map[string]any{
-				"type": "command", "command": self + " --refresher",
+				"type": "command", "command": self + " --catchup",
 			}},
 		}},
 		"PreToolUse": []any{map[string]any{

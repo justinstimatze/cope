@@ -132,8 +132,7 @@ Three rules about what goes in:
 
 ## Then check it, twice
 
-    tools/card2json.py <card>.effigy > <card>.json
-    cope-gate --rules <card>.json --check <the sample file>
+    cope-gate --rules <card>.effigy --check <the sample file>
 
 The sample is by definition in the target voice, so a card that flags it
 heavily is describing something else. Read every hit: each one is either a rule

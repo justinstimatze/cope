@@ -1,65 +1,14 @@
 package main
 
 import (
+	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/justinstimatze/cope/internal/scan"
-	"github.com/justinstimatze/cope/internal/state"
 )
-
-// The clock's contract, inverted from basanite's: first sight of a session
-// stays silent (SessionStart just delivered the full card), an aged marker
-// fires, and firing restamps so the next fire waits a full interval again.
-func TestClaimRefreshSilentFirstThenFiresWhenAged(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "refresher-test-session")
-
-	if claimRefresh(marker, time.Hour) {
-		t.Fatal("first sight must stamp and stay silent, not fire")
-	}
-	if _, err := os.Stat(marker); err != nil {
-		t.Fatalf("first sight must create the marker: %v", err)
-	}
-
-	if claimRefresh(marker, time.Hour) {
-		t.Fatal("a fresh marker must not fire")
-	}
-
-	old := time.Now().Add(-2 * time.Hour)
-	if err := os.Chtimes(marker, old, old); err != nil {
-		t.Fatal(err)
-	}
-	if !claimRefresh(marker, time.Hour) {
-		t.Fatal("an aged marker must fire")
-	}
-	fi, err := os.Stat(marker)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if time.Since(fi.ModTime()) > time.Minute {
-		t.Error("firing must restamp the marker to now")
-	}
-}
-
-func TestStampRefresherResetsAnAgedClock(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", dir)
-
-	stampRefresher("stamped-session-1")
-	marker := filepath.Join(dir, "cope", "refresher-stamped-session-1")
-	if _, err := os.Stat(marker); err != nil {
-		t.Fatalf("stamp must create the marker: %v", err)
-	}
-
-	old := time.Now().Add(-3 * time.Hour)
-	os.Chtimes(marker, old, old)
-	stampRefresher("stamped-session-1")
-	if claimRefresh(marker, time.Hour) {
-		t.Error("a stamp (SessionStart re-inject) must reset the clock so the refresher waits again")
-	}
-}
 
 // The gate must work from a clone at any path and from `go install` with no
 // clone at all. The old default read card/rules.json from a directory guessed
@@ -158,31 +107,6 @@ func TestSessionIDReRejectsPathAndShellShapes(t *testing.T) {
 	}
 	if !sessionIDRe.MatchString("c078bae6-05af-4b87-9544-52c78ce1271f") {
 		t.Error("rejected a real session id shape")
-	}
-}
-
-// A typo in the arm list that quietly halved the experiment would look exactly
-// like data, so an unknown arm is an error and the experiment goes off.
-func TestParseArms(t *testing.T) {
-	if arms, err := parseArms("", false); err != nil || arms != nil {
-		t.Errorf("no flags should leave the experiment off, got %v %v", arms, err)
-	}
-	arms, err := parseArms("", true)
-	if err != nil || len(arms) != 2 {
-		t.Errorf("-ab alone should give the default pair, got %v %v", arms, err)
-	}
-	arms, err = parseArms("inject, hold ,positive", false)
-	if err != nil || len(arms) != 3 {
-		t.Fatalf("-ab-arms should imply -ab and keep all three, got %v %v", arms, err)
-	}
-	if arms[2] != state.ArmPositive {
-		t.Errorf("arm order should follow the flag, got %v", arms)
-	}
-	if _, err := parseArms("inject,hodl", false); err == nil {
-		t.Error("a misspelled arm should be an error, not a silently dropped arm")
-	}
-	if _, err := parseArms("inject", false); err == nil {
-		t.Error("one arm is not an experiment")
 	}
 }
 
@@ -288,5 +212,20 @@ func TestFinalMessageViolations(t *testing.T) {
 	}
 	if v := finalMessageViolations(c, seenAtStop+"\n\n"+final, final, nil); v != nil {
 		t.Errorf("transcript already complete, still rescored: %+v", v)
+	}
+}
+
+// A hook entry written by an older --setup must still parse: an unknown flag
+// exits 2, and on UserPromptSubmit that blocks the prompt.
+func TestRetiredFlagsStillParse(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	opt := registerFlags(fs)
+	retiredFlags(fs)
+	if err := fs.Parse([]string{"--refresher", "--ab-arms", "positive,hold", "--ab", "--refresh-every", "30m"}); err != nil {
+		t.Fatalf("old refresher entry no longer parses: %v", err)
+	}
+	if !*opt.refresher {
+		t.Fatal("--refresher should still route to the catch-up entry")
 	}
 }

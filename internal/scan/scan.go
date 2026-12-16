@@ -32,7 +32,7 @@ type Rule struct {
 	re *regexp.Regexp
 }
 
-// Card is the JSON emitted by tools/card2json.py. Rules drive the gate; the
+// Card is the JSON internal/effigy emits from a .effigy card. Rules drive the gate; the
 // remaining fields drive Render, which puts the card into context at
 // SessionStart. Both halves come from the same .effigy source so the thing
 // being checked and the thing being asked for cannot drift apart.

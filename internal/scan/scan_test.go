@@ -384,7 +384,7 @@ func TestShippedCardShipsEveryNeverRule(t *testing.T) {
 		t.Fatalf("parse the embedded card: %v", err)
 	}
 	if over := c.NeverOverflow(); len(over) != 0 {
-		t.Errorf("card/rules.json has %d NEVER rule(s) past the %d-rule budget that never render: %+v",
+		t.Errorf("the shipped card has %d NEVER rule(s) past the %d-rule budget that never render: %+v",
 			len(over), maxNeverRules, over)
 	}
 	for _, s := range skipped {
@@ -468,43 +468,6 @@ func TestDescribeIsEmptyWithoutAVoice(t *testing.T) {
 	}
 }
 
-func TestRenderRefresherIsCompactAndFromTheCard(t *testing.T) {
-	c := &Card{Tests: []Test{{
-		Name:     "CONTINUE TEST",
-		Question: `Could the reader answer the final line with the single word "continue"?`,
-		Pass:     []string{"Loop closed, nothing for you to act on."},
-	}}}
-	out := c.RenderRefresher()
-	for _, want := range []string{"<voice-refresher>", "continue", "Loop closed"} {
-		if !contains(out, want) {
-			t.Errorf("refresher missing %q:\n%s", want, out)
-		}
-	}
-	if contains(out, "voice-card") {
-		t.Error("refresher must not be the full card")
-	}
-	if (&Card{}).RenderRefresher() != "" {
-		t.Error("a card with no CONTINUE TEST must render an empty refresher")
-	}
-}
-
-// The refresher renders from a test looked up by name, which is the one
-// content-addressed seam in the pipeline: rename the test in the card and the
-// refresher silently vanishes. This pins the shipped card against that.
-func TestShippedCardHasARefresher(t *testing.T) {
-	c, _, err := ParseCard(card.RulesJSON)
-	if err != nil {
-		t.Fatalf("parse the embedded card: %v", err)
-	}
-	out := c.RenderRefresher()
-	if out == "" {
-		t.Fatal("shipped card renders an empty refresher — was the CONTINUE TEST renamed?")
-	}
-	if len(out) > 900 {
-		t.Errorf("refresher is %d chars; past ~900 it stops being a reminder and starts being a second card", len(out))
-	}
-}
-
 // A markdown table is balanced by construction — every row repeats the
 // column's vocabulary at matching length. Checking this repo's README turned
 // one six-row layout table into two clause_symmetry hits.
@@ -566,7 +529,7 @@ func TestShippedCardCarriesExemplarsAndReasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(c.Mes) == 0 {
-		t.Error("shipped card has no MES entries — did card2json.py stop emitting them?")
+		t.Error("shipped card has no MES entries — did the effigy translator stop emitting them?")
 	}
 	for i, p := range c.Wrong {
 		if p.Why == "" {

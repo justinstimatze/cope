@@ -52,23 +52,3 @@ jobs:
       - name: test
         run: go test -race ./...
 
-  # card/rules.json is generated from the .effigy and committed so the binary
-  # can embed it. Nothing but this job stops the two from drifting apart.
-  card:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: justinstimatze/effigy
-          # v0.7.1 is the first release whose parser keeps unrecognised
-          # @keys, which is how @gate and @shape reach card/rules.json. Pinned
-          # to v0.7.0 this job regenerated the JSON without them and correctly
-          # called the committed file stale.
-          ref: v0.7.1
-          path: .effigy
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-      - name: card/rules.json matches card/claude_voice.effigy
-        run: make check-rules EFFIGY_PATH="$PWD/.effigy"
