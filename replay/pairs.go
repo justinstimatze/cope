@@ -107,7 +107,13 @@ func runPairs(gate, glob, outDir, exclude, rules, baselinePath, rivalRules strin
 		}
 		return run(gate, argv...)
 	}
-	render := func(rulesPath string) (string, error) { return ask(rulesPath, "--inject") }
+	render := func(rulesPath string) (string, error) {
+		out, err := ask(rulesPath, "--render")
+		if err == nil && strings.TrimSpace(out) == "" {
+			err = fmt.Errorf("%s --render printed nothing", gate)
+		}
+		return out, err
+	}
 
 	card, err := render(rules)
 	if err != nil {

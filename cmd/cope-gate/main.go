@@ -134,6 +134,7 @@ type options struct {
 	check       *string
 	authorDoc   *bool
 	inject      *bool
+	render      *bool
 	outputStyle *bool
 	setup       *bool
 	dryRun      *bool
@@ -163,6 +164,7 @@ func registerFlags(fs *flag.FlagSet) *options {
 		check:       fs.String("check", "", "score a prose file against the card and exit; - reads stdin; comma-separated for more than one"),
 		authorDoc:   fs.Bool("author-docs", false, "print a prompt for writing this repo's docs: the card, the introspected facts, the sections"),
 		inject:      fs.Bool("inject", false, "print the card as prompt text for a SessionStart hook"),
+		render:      fs.Bool("render", false, "print the card as prompt text and exit, whatever output style is active"),
 		setup:       fs.Bool("setup", false, "emit the output style and wire the hooks, then print the one step left"),
 		dryRun:      fs.Bool("dry-run", false, "with --setup, print what would change and write nothing"),
 		outputStyle: fs.Bool("output-style", false, "write the card to ~/.claude/output-styles as a Claude Code output style, which puts it in the system prompt rather than in one turn-zero message"),
@@ -236,6 +238,11 @@ func main() {
 
 	if *opt.postTool {
 		runPostTool(c, *minCV, *logPath)
+		return
+	}
+
+	if *opt.render {
+		fmt.Print(c.Render())
 		return
 	}
 

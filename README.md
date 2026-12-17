@@ -177,6 +177,7 @@ Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadt
 | `--posttool` | `false` | `PostToolUse` entry: score a `.md` file just written by `Write` or `Edit`, warn-only |
 | `--pretool` | `false` | `PreToolUse` entry: score the prose an external write is about to post, warn-only |
 | `--refresher` | `false` | old name for `--catchup`; the reminder it used to print is gone |
+| `--render` | `false` | print the card as prompt text and exit, whatever output style is active |
 | `--rules` | (empty) | read the card from this `.effigy` or `.json` file instead of the one built into the binary |
 | `--setup` | `false` | emit the output style and wire the hooks, then print the one step left |
 | `--version` | `false` | print version and exit |
