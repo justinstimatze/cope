@@ -84,6 +84,8 @@ Two notes on the commands. They assume `go install`'s target directory is on `PA
 
 The shortest way to see what a card does without writing one is [`demo/README.md`](demo/README.md), where every file is this README written again from a different card, same prompt and same facts, so the voice is the only thing that varies between them.
 
+`card/demo/claude_compact.effigy`. The shipped card without its worked examples. Claude Code re-reads a style on every call, tool calls included: the shipped card adds about 3,700 tokens to each one and this adds about 800. It costs 0.2 more gate hits per reply, so it suits sessions nobody reads closely. `make cards && COPE_CARD=claude_compact cope-gate --output-style` installs it.
+
 `card/demo/handoff.effigy` is the exception in that directory: a hypothesis rather than a voice, keeping the shipped card's handoff rules and dropping everything about prose, and meant to be run through `make pairs` against the full card rather than rendered. `make cards` installs it with the rest, so a reader listing their cards will find it there and should know it is not a register to write in.
 
 ## The hooks
@@ -110,7 +112,7 @@ File linters. [`writinglint`](https://github.com/NikhilVerma/writinglint), [`val
 
 Skills the model applies when called. [`stop-slop`](https://github.com/hardikpandya/stop-slop) strips AI tells. [`i-have-adhd`](https://github.com/ayghri/i-have-adhd) puts the action first; this card puts the ask last, because its reader re-enters from the bottom of the terminal, and the two agree only that the action must not sit in the middle. The ASD-STE100 skills, [`asd-ste100-skill`](https://github.com/danyuchn/asd-ste100-skill) and [`SimpleEnglish`](https://github.com/AminBlg/SimpleEnglish) among many, bring the controlled vocabulary of aerospace maintenance manuals. That gives a word-level rule a citable reason, but the one checked here, "lives in" for "is in", runs at 0.06 per 1,000 words in this corpus, too rare to earn a rule.
 
-[`Concise`](https://code.claude.com/docs/en/output-styles). Claude Code's built-in output style, which leads with the result and drops preamble and recaps. It is the baseline a card should beat, and cope has not been measured against it yet.
+[`Concise`](https://code.claude.com/docs/en/output-styles). Claude Code's built-in output style, which leads with the result and drops preamble and recaps. Over 80 real turns it left 34 flips and bad endings where the shipped card left 2 and `card/demo/claude_compact.effigy` left 7.
 
 ## The rules
 

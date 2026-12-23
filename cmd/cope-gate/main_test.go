@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"io"
 	"os"
@@ -227,5 +228,39 @@ func TestRetiredFlagsStillParse(t *testing.T) {
 	}
 	if !*opt.refresher {
 		t.Fatal("--refresher should still route to the catch-up entry")
+	}
+}
+
+// The compact card copies the shipped card's POSTPROC and @shape blocks, because
+// a card brings its own gate rules and one without them would quietly stop
+// checking the flip. A copy drifts, so this is what notices.
+func TestCompactCardEnforcesTheShippedRules(t *testing.T) {
+	compact, _, err := loadCard(filepath.Join("..", "..", "card", "demo", "claude_compact.effigy"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, _, err := loadCard("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, pair := range map[string][2]any{
+		"POSTPROC": {compact.Rules, full.Rules},
+		"@shape":   {compact.Shape, full.Shape},
+		"@gate":    {compact.Gate, full.Gate},
+	} {
+		got, err := json.Marshal(pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := json.Marshal(pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s differs from the shipped card:\n got %s\nwant %s", name, got, want)
+		}
+	}
+	if n := len(compact.Render()); n > 3000 {
+		t.Errorf("compact card renders %d bytes; its size is its reason to exist, keep it under 3000", n)
 	}
 }
