@@ -24,7 +24,7 @@ GATE = REPO / "bin" / "cope-gate"
 
 # card path -> rendered page, in the order the tables list them
 CARDS = [
-    ("card/claude_voice.effigy", "demo/README.claude-voice.md"),
+    ("card/demo/claude_voice.effigy", "demo/README.claude-voice.md"),
     ("card/demo/claude_maximal.effigy", "demo/README.claude-maximal.md"),
     ("card/demo/precise.effigy", "demo/README.precise.md"),
     ("card/demo/caveman.effigy", "demo/README.caveman.md"),

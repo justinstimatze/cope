@@ -86,23 +86,27 @@ func insertRule(card string, p proposal) (string, error) {
 
 // propose commits the rule on a new branch and opens a draft PR.
 func (w *workspace) propose(p proposal, s section, m measurement, b band, rev int64) (string, error) {
-	cardPath := filepath.Join(w.dir, "card", "claude_voice.effigy")
-	card, err := os.ReadFile(cardPath)
-	if err != nil {
-		return "", err
-	}
-	updated, err := insertRule(string(card), p)
-	if err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(cardPath, []byte(updated), 0o644); err != nil {
-		return "", err
+	// Both cards carry the same rules, and a test fails when only one is edited.
+	cards := []string{"card/claude_compact.effigy", "card/demo/claude_voice.effigy"}
+	for _, c := range cards {
+		cardPath := filepath.Join(w.dir, filepath.FromSlash(c))
+		card, err := os.ReadFile(cardPath)
+		if err != nil {
+			return "", err
+		}
+		updated, err := insertRule(string(card), p)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", c, err)
+		}
+		if err := os.WriteFile(cardPath, []byte(updated), 0o644); err != nil {
+			return "", err
+		}
 	}
 	w.branch = "follow/" + p.ID
 	steps := [][]string{
 		{"git", "switch", "-q", "-c", w.branch},
 		{"go", "test", "./..."},
-		{"git", "add", "card/claude_voice.effigy"},
+		append([]string{"git", "add"}, cards...),
 		{"git", "commit", "-q", "-m", fmt.Sprintf("Add %s from Wikipedia's Signs of AI writing (draft)\n\nSection %q, revision %d. %.1f per 1k replies over %d replies, %d projects.", p.ID, s.Key, rev, m.Per1k, m.Replies, m.Projects)},
 		{"git", "push", "-q", "-u", "origin", w.branch},
 	}

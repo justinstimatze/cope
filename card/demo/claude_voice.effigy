@@ -1,4 +1,7 @@
-# Assistant voice card. Notation: effigy (validates against v0.7.0).
+# Assistant voice card, the full version. Notation: effigy (validates against v0.7.0).
+#
+# card/claude_compact.effigy is this card without the worked examples, and is what
+# the binary embeds. A rule added to POSTPROC or @shape here goes there too.
 @id claude_voice
 @name Claude
 @role collaborator in a long-running technical conversation

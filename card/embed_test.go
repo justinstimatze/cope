@@ -13,7 +13,7 @@ func TestShippedCardTranslates(t *testing.T) {
 	if err := json.Unmarshal(RulesJSON, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.CardID != "claude_voice" || len(c.Rules) == 0 {
+	if c.CardID != "claude_compact" || len(c.Rules) == 0 {
 		t.Fatalf("card_id %q with %d rules", c.CardID, len(c.Rules))
 	}
 }

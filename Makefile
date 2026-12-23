@@ -188,7 +188,7 @@ demo: build
 	  "card/demo/lecturer.effigy:demo/README.lecturer.md" \
 	  "card/demo/fieldguide.effigy:demo/README.fieldguide.md" \
 	  "card/demo/claude_maximal.effigy:demo/README.claude-maximal.md" \
-	  "card/claude_voice.effigy:demo/README.claude-voice.md" ; do \
+	  "card/demo/claude_voice.effigy:demo/README.claude-voice.md" ; do \
 	  card=$${spec%%:*}; target=$${spec##*:}; \
 	  echo "  render $$card -> $$target"; \
 	  $(PYTHON) tools/generate_readme.py --rules "$$card" --target "$$target" --rounds 0 & \

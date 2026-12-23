@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The default card is now `claude_compact`.** It adds about 800 tokens to
+  every call where `claude_voice` adds 3,700, by dropping the worked examples.
+  Over 80 real turns it left 0.85 gate hits per reply against 0.65
+  (`MEASUREMENTS.md`, "The compact card"). The gate's rules are unchanged.
+  `claude_voice` moves to `card/demo/`: an installed `claude_voice` style keeps
+  working, and `make cards && COPE_CARD=claude_voice cope-gate --output-style`
+  re-emits it. To switch, run `cope-gate --setup` and pick `claude_compact`
+  under `/config`.
+- A card with no example blocks now renders a blank line before `Never:`.
 - **The mid-session reminder is removed.** A 68,866-turn A/B found a rate
   ratio of 1.004 against no reminder, and a blind check of 40 judgments on
   replies already written preferred the held-back side 22 to 16

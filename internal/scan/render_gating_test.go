@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/justinstimatze/cope/card"
 )
 
 // SessionStart carries the card in full apart from the gates it holds shut.
@@ -26,10 +24,7 @@ import (
 // at SessionStart that is not known either. A session becomes a loop when a
 // loop prompt arrives, which is after this render.
 func TestFullRenderKeepsPositionGatedItemsAndHoldsEvidenceOnes(t *testing.T) {
-	c, _, err := ParseCard(card.RulesJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := fullCard(t)
 	full := c.Render()
 
 	position, held := 0, 0
@@ -72,10 +67,10 @@ func TestFullRenderKeepsPositionGatedItemsAndHoldsEvidenceOnes(t *testing.T) {
 		}
 	}
 	if held == 0 {
-		t.Error("no held NEVER rules in the shipped card, so the holding-back half proves nothing")
+		t.Error("no held NEVER rules in the full card, so the holding-back half proves nothing")
 	}
 	if position == 0 {
-		t.Error("no position-gated items in the shipped card, so the keeping half proves nothing")
+		t.Error("no position-gated items in the full card, so the keeping half proves nothing")
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"io"
 	"os"
@@ -183,7 +184,7 @@ func TestCopeCardEnvIsReadAndTheFlagWins(t *testing.T) {
 // usable as written. It has to arrive at the same card the build-time path
 // produces, or the two would drift apart in a way only a run would show.
 func TestEffigyLoadsDirectlyAndMatchesTheGeneratedJSON(t *testing.T) {
-	fromEffigy, _, err := loadCard(filepath.Join("..", "..", "card", "claude_voice.effigy"), "")
+	fromEffigy, _, err := loadCard(filepath.Join("..", "..", "card", "claude_compact.effigy"), "")
 	if err != nil {
 		t.Fatalf("the shipped card did not load from notation: %v", err)
 	}
@@ -227,5 +228,39 @@ func TestRetiredFlagsStillParse(t *testing.T) {
 	}
 	if !*opt.refresher {
 		t.Fatal("--refresher should still route to the catch-up entry")
+	}
+}
+
+// The full card and the shipped one carry the same POSTPROC and @shape blocks,
+// because a card brings its own gate rules and one without them would quietly
+// stop checking the flip. Two copies drift, so this is what notices.
+func TestFullCardEnforcesTheShippedRules(t *testing.T) {
+	full, _, err := loadCard(filepath.Join("..", "..", "card", "demo", "claude_voice.effigy"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped, _, err := loadCard("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, pair := range map[string][2]any{
+		"POSTPROC": {full.Rules, shipped.Rules},
+		"@shape":   {full.Shape, shipped.Shape},
+		"@gate":    {full.Gate, shipped.Gate},
+	} {
+		got, err := json.Marshal(pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := json.Marshal(pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s differs from the shipped card:\n got %s\nwant %s", name, got, want)
+		}
+	}
+	if n := len(shipped.Render()); n > 3000 {
+		t.Errorf("shipped card renders %d bytes and is paid on every call; keep it under 3000", n)
 	}
 }

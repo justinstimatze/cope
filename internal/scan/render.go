@@ -284,6 +284,11 @@ func (c *Card) render(facts map[string]bool) string {
 	}
 
 	if len(c.Never) > 0 {
+		// The example blocks above end on a blank line of their own; a card
+		// with none of them would run this heading into the paragraph before.
+		if len(c.Wrong) == 0 && len(c.Mes) == 0 {
+			b.WriteString("\n")
+		}
 		b.WriteString("Never:\n")
 		kept, _ := c.neverFor(facts, false)
 		for _, n := range kept {
