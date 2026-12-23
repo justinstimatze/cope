@@ -20,11 +20,11 @@ import (
 
 // Source is the shipped card in effigy notation.
 //
-//go:embed claude_voice.effigy
+//go:embed claude_compact.effigy
 var Source []byte
 
 // SourcePath is the card's path in this repo, recorded as its origin.
-const SourcePath = "card/claude_voice.effigy"
+const SourcePath = "card/claude_compact.effigy"
 
 // RulesJSON is the compiled card. Callers pass it to scan.ParseCard.
 var RulesJSON = mustJSON()

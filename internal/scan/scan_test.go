@@ -1,11 +1,13 @@
 package scan
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/justinstimatze/cope/card"
+	"github.com/justinstimatze/cope/internal/effigy"
 )
 
 // The flip rule matched this repo's own documentation of the flip rule in the
@@ -523,13 +525,33 @@ func TestRenderShowsWholeRepliesBeforeTheProhibitions(t *testing.T) {
 	}
 }
 
-func TestShippedCardCarriesExemplarsAndReasons(t *testing.T) {
-	c, _, err := ParseCard(card.RulesJSON)
+// fullCard loads the version with worked examples and evidence-gated rules. The
+// shipped card has neither, so a test about how those render needs this one.
+func fullCard(t *testing.T) *Card {
+	t.Helper()
+	const path = "../../card/demo/claude_voice.effigy"
+	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	raw, err := effigy.ToJSON(src, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := ParseCard(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestFullCardCarriesExemplarsAndReasons(t *testing.T) {
+	c := fullCard(t)
 	if len(c.Mes) == 0 {
-		t.Error("shipped card has no MES entries — did the effigy translator stop emitting them?")
+		t.Error("full card has no MES entries — did the effigy translator stop emitting them?")
+	}
+	if len(c.Wrong) == 0 {
+		t.Error("full card has no WRONG pairs")
 	}
 	for i, p := range c.Wrong {
 		if p.Why == "" {

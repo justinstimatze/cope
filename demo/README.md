@@ -85,7 +85,7 @@ demonstrated brevity, which its own first line already says.
 <!-- sizes:start -->
 | Card | Output | Characters |
 |---|---|---|
-| `card/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,919 |
+| `card/demo/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,919 |
 | `card/demo/claude_maximal.effigy` | [`README.claude-maximal.md`](README.claude-maximal.md) | 36,509 |
 | `card/demo/precise.effigy` | [`README.precise.md`](README.precise.md) | 25,478 |
 | `card/demo/caveman.effigy` | [`README.caveman.md`](README.caveman.md) | 23,527 |

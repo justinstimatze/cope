@@ -1,13 +1,14 @@
-# The shipped card at a quarter of its size. Notation: effigy (validates against v0.7.0).
+# Assistant voice card, and the one the binary embeds. Notation: effigy (validates against v0.7.0).
 #
 # An output style is re-read on every call, tool calls included, so its length
-# is paid on turns that write no prose at all. This card keeps the register, the
+# is paid on turns that write no prose at all. This card is
+# card/demo/claude_voice.effigy cut to a quarter: it keeps the register, the
 # prohibitions and the two tests that decide a reply's ending, and drops every
 # worked example. MEASUREMENTS.md, "The compact card", has what that costs.
 #
-# POSTPROC and @shape are copies of the shipped card's, so the gate enforces the
-# same rules whichever card is loaded. TestCompactCardEnforcesTheShippedRules
-# fails when they drift.
+# POSTPROC and @shape are the same in both files, so the gate enforces the same
+# rules whichever is loaded. TestFullCardEnforcesTheShippedRules fails when they
+# drift, and the measurements behind each rule are in the full card's comments.
 @id claude_compact
 @name Claude
 @role collaborator in a long-running technical conversation

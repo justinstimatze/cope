@@ -1293,6 +1293,9 @@ alongside the reminder: scoring the close of the previous reply, which the
 paid on tool calls and background turns that write no prose. This asks what the
 worked examples buy for that.
 
+"Full" is `card/demo/claude_voice.effigy`, the default until this run; compact is
+`card/claude_compact.effigy`, the default since.
+
 80 turns from past sessions, 40 per run, no turn in both, from projects that do
 not hold production user content. Each had 3 to 40 tool calls and ended on a
 report. The writer, `claude-opus-5-6`, saw the user's prompt and the truncated
@@ -1304,19 +1307,19 @@ scored by `cope-gate --check`. $10.45.
 |---|---|---|---|---|
 | Claude Code's `Concise` | 435 | 985 | 0.91 | 34 |
 | compact | 812 | 1,073 | 0.85 | 7 |
-| shipped card | 3,735 | 1,112 | 0.65 | 2 |
+| full card | 3,735 | 1,112 | 0.65 | 2 |
 
 "Bad endings" is `short_close`, `dangling_end`, `buried_decision`,
-`buried_handoff`, `ask_not_last` and `forked_end`. Compact minus shipped is 0.20
+`buried_handoff`, `ask_not_last` and `forked_end`. Compact minus full is 0.20
 hits per reply (paired bootstrap 95% interval 0.00 to 0.41), about half of it
 `paragraph_uniformity`. Compact minus `Concise` is -0.06 overall (-0.29 to 0.16)
 and -0.34 on flips and endings (-0.49 to -0.20). That grouping was chosen after
 seeing the first run; the second run alone gives 1 for compact, 1 for the
-shipped card and 15 for `Concise`.
+full card and 15 for `Concise`.
 
 The first run used a draft that said nothing about labelled openings or
 paragraph length. The second added a line for each and neither moved: the
-shipped card and the compact one stayed within two hits on labels and five on
+full card and the compact one stayed within two hits on labels and five on
 uniformity. The rows pool both drafts, and the card in the repo is the second.
 
 Not measured: whether a reader prefers either, and whether the replies keep the
