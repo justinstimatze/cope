@@ -1,54 +1,30 @@
 # Changelog
 
-## Unreleased
+## v0.10.0 (unreleased) — a card a quarter of the size, and no mid-session reminder
 
 - **The default card is now `claude_compact`.** It adds about 800 tokens to
-  every call where `claude_voice` adds 3,700, by dropping the worked examples.
-  Over 80 real turns it left 0.85 gate hits per reply against 0.65
-  (`MEASUREMENTS.md`, "The compact card"). The gate's rules are unchanged.
-  `claude_voice` moves to `card/demo/`: an installed `claude_voice` style keeps
-  working, and `make cards && COPE_CARD=claude_voice cope-gate --output-style`
-  re-emits it. To switch, run `cope-gate --setup` and pick `claude_compact`
-  under `/config`.
-- The compact card's CONTINUE TEST now allows "nothing needs you" as an ending
-  only if the checks that matter ran. Some replies gave that all-clear right
-  after saying the test suite had not been run.
-- A card with no example blocks now renders a blank line before `Never:`.
-- **The mid-session reminder is removed.** A 68,866-turn A/B found a rate
-  ratio of 1.004 against no reminder, and a blind check of 40 judgments on
-  replies already written preferred the held-back side 22 to 16
-  (`MEASUREMENTS.md`, "The reminder, retired"). The `UserPromptSubmit` hook is
-  now `--catchup`, which keeps the scoring of each reply's close and injects
-  nothing. `--refresher` still parses as its old name, and `--ab`,
-  `--ab-arms`, `--refresh-every` and `--display` are accepted and ignored, so a
-  hook entry from an older `--setup` keeps working. Gone with it: `--ab-report`,
-  `--render-arm`, `--render-for`, `--render-lane`, the turn log, the
-  `cope-replay` arm mode, and the `MessageDisplay` entry, whose transform table
-  had been empty since `bold_label` came out.
-- **No Python in the build.** The binary embeds `card/claude_voice.effigy` and
-  translates it at startup through effigy's Go notation reader, the path every
-  other card already took. `card/rules.json`, `tools/card2json.py`, `make
-  rules`, `make check-rules` and the CI job that ran them are gone. The Go
-  translation matched the committed JSON exactly before it was deleted.
-  `make pairs` and `make discriminate` pass `.effigy` cards straight through,
-  and `cope-follow` reads the card with the new `--card-json`.
-- README: new neighbours (claude-terse, the file linters, stop-slop,
-  i-have-adhd, the ASD-STE100 skills, Claude Code's built-in Concise style).
-
-- **`follow/`: keeping up with Wikipedia's "Signs of AI writing."** A weekly
-  job (`cope-follow`, systemd timer in `contrib/systemd/`) repeats what v0.7.0
-  did by hand. It fingerprints the description of each section that could
-  carry a shape rule, ignoring examples. When one changes and holds for a week,
-  Opus 5.5 says whether it describes a clause-level shape no rule covers and
-  drafts an RE2 pattern. The pattern is counted over the user's own replies,
-  and only one between 1 and 333 matching replies per 1,000, in 3 or more
-  projects, becomes a draft pull request. Everything else goes to a local
-  report, which also lists headings that move to "Historical indicators". On a
-  live trial against two sections, "Rule of three" got no rule (lists of three
-  are routine in software replies, and RE2 cannot tell a decorative triad from
-  an enumeration). "Avoidance of basic copulatives" got `copula_dodge`
-  ("serves as a"), which matched 12 of 19,933 replies, 0.6 per 1k, and was not
-  proposed.
+  every call, where `claude_voice` adds 3,700. It leaves slightly more for the
+  gate to catch: 0.85 hits per reply against 0.65 over 80 real turns. To
+  switch, run `cope-gate --setup` and pick `claude_compact` under `/config`.
+  An installed `claude_voice` style keeps working.
+- **The mid-session reminder is removed.** Over 68,866 turns it made no
+  measurable difference (`MEASUREMENTS.md`, "The reminder, retired"). Hook
+  entries from an older `--setup` still run: `--refresher` is now an alias for
+  `--catchup`, and `--ab`, `--ab-arms`, `--refresh-every` and `--display` are
+  accepted and ignored. `--ab-report`, `--render-arm`, `--render-for` and
+  `--render-lane` are gone.
+- **New rule, `buried_handoff`.** It catches a command you have to run
+  yourself when more of the reply follows it. With `--block`, Claude has to
+  move it to the end.
+- **Linear writes are checked on any Linear MCP server.** Before, only a server
+  named `linear` was covered. Run `cope-gate --setup` again to pick this up.
+- **An all-clear ending needs the checks to have run.** The compact card
+  allowed "nothing needs you" as a last line even when the reply had just said
+  the tests were never run.
+- **`cope-follow`** is a new optional weekly job that watches Wikipedia's "Signs
+  of AI writing" for changes and drafts a rule when one looks worth adding. It
+  opens a draft pull request only for a pattern that shows up in your own
+  replies, and it needs an Anthropic API key.
 
 ## v0.9.2 (2026-09-13) — a bold label with no verb, and three openers differing only by article
 
