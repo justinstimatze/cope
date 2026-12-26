@@ -47,6 +47,36 @@ func preToolMatcher() string {
 	return "^mcp__.+__(" + strings.Join(names, "|") + ")$"
 }
 
+// oldPreToolMatcher is what --setup wrote from v0.6.0 through v0.9.2. It covers
+// only a server named "linear".
+const oldPreToolMatcher = "mcp__linear__save_comment|mcp__linear__save_document|" +
+	"mcp__linear__save_issue|mcp__linear__save_project|mcp__linear__save_status_update"
+
+// upgradeMatcher moves cope's own PreToolUse entries from the old matcher to the
+// current one and reports whether it changed anything. Only the exact string an
+// earlier --setup wrote is replaced, and only when every hook in the entry is
+// cope's: a matcher somebody edited, or shares with another tool, is theirs.
+func upgradeMatcher(entries any) bool {
+	list, _ := entries.([]any)
+	changed := false
+	for _, e := range list {
+		entry, _ := e.(map[string]any)
+		hooks, _ := entry["hooks"].([]any)
+		if entry["matcher"] != oldPreToolMatcher || len(hooks) == 0 {
+			continue
+		}
+		ours := true
+		for _, h := range hooks {
+			ours = ours && hasCopeHook(h)
+		}
+		if ours {
+			entry["matcher"] = preToolMatcher()
+			changed = true
+		}
+	}
+	return changed
+}
+
 // docsHookMatcher is preToolMatcher's counterpart for the opt-in PostToolUse
 // entry, built from docsHookTools for the same reason: one list, so the
 // matcher and the covered set cannot drift.
@@ -181,18 +211,29 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 	// Sorted because setupHooks returns a map, and an unsorted line would name
 	// the same three events in a different order on every run.
 	sort.Strings(added)
+	upgraded := upgradeMatcher(hooks["PreToolUse"])
 	settings["hooks"] = hooks
 
-	if len(added) == 0 {
+	if len(added) == 0 && !upgraded {
 		fmt.Println("hooks already wired, nothing to add")
 	} else if dryRun {
-		fmt.Printf("would add hooks to %s: %s\n", settingsPath, strings.Join(added, ", "))
+		if len(added) > 0 {
+			fmt.Printf("would add hooks to %s: %s\n", settingsPath, strings.Join(added, ", "))
+		}
+		if upgraded {
+			fmt.Printf("would update the PreToolUse matcher in %s to cover every Linear server\n", settingsPath)
+		}
 	} else {
 		if err := writeSettings(settingsPath, settings, raw); err != nil {
 			fmt.Fprintf(os.Stderr, "cope-gate: %v\n", err)
 			return 1
 		}
-		fmt.Printf("wired %s in %s\n", strings.Join(added, " and "), settingsPath)
+		if len(added) > 0 {
+			fmt.Printf("wired %s in %s\n", strings.Join(added, " and "), settingsPath)
+		}
+		if upgraded {
+			fmt.Printf("updated the PreToolUse matcher in %s to cover every Linear server\n", settingsPath)
+		}
 	}
 
 	fmt.Println()

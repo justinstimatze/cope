@@ -77,6 +77,45 @@ func TestSetupIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestSetupUpgradesOnlyItsOwnOldMatcher(t *testing.T) {
+	const cope = `{"type":"command","command":"/x/cope-gate --pretool"}`
+	const other = `{"type":"command","command":"/usr/bin/other"}`
+	for name, c := range map[string]struct{ matcher, hooks, want string }{
+		"written by an earlier setup": {oldPreToolMatcher, cope, preToolMatcher()},
+		"edited by hand":              {"mcp__linear__save_issue", cope, "mcp__linear__save_issue"},
+		"shared with another tool":    {oldPreToolMatcher, cope + "," + other, oldPreToolMatcher},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)
+			path := filepath.Join(dir, ".claude", "settings.json")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			orig := `{"hooks":{"PreToolUse":[{"matcher":"` + c.matcher + `","hooks":[` + c.hooks + `]}]}}`
+			if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if rc := runSetup(&testCard, true, false); rc != 0 {
+				t.Fatalf("dry run rc = %d", rc)
+			}
+			if b, _ := os.ReadFile(path); string(b) != orig {
+				t.Fatal("a dry run changed the file")
+			}
+			if rc := runSetup(&testCard, false, false); rc != 0 {
+				t.Fatalf("rc = %d", rc)
+			}
+			entries := readSettings(t, path)["hooks"].(map[string]any)["PreToolUse"].([]any)
+			if len(entries) != 1 {
+				t.Fatalf("PreToolUse has %d entries, want 1", len(entries))
+			}
+			if got := entries[0].(map[string]any)["matcher"]; got != c.want {
+				t.Errorf("matcher = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestSetupRefusesAnUnparseableSettingsFile(t *testing.T) {
 	// Claude Code ignores an unparseable settings file wholesale, so a
 	// half-repaired one is worse than an untouched one.
