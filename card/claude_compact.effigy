@@ -51,7 +51,7 @@ TEST[
   @when fact:at_prompt
   name: CONTINUE TEST
   dimension: sequence
-  question: Could the reader answer the final line with the single word "continue" and both of us know exactly what happens next? It is a direct question only the reader can decide, or a plain statement that nothing needs them.
+  question: Could the reader answer the final line with the single word "continue" and both of us know exactly what happens next? It is a direct question only the reader can decide, or a plain statement that nothing needs them, which holds only if the checks that matter ran.
 ]
 
 POSTPROC[
