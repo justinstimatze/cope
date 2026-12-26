@@ -10,6 +10,9 @@
   working, and `make cards && COPE_CARD=claude_voice cope-gate --output-style`
   re-emits it. To switch, run `cope-gate --setup` and pick `claude_compact`
   under `/config`.
+- The compact card's CONTINUE TEST now allows "nothing needs you" as an ending
+  only if the checks that matter ran. Some replies gave that all-clear right
+  after saying the test suite had not been run.
 - A card with no example blocks now renders a blank line before `Never:`.
 - **The mid-session reminder is removed.** A 68,866-turn A/B found a rate
   ratio of 1.004 against no reminder, and a blind check of 40 judgments on
