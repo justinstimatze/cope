@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.0 (unreleased) — a card a quarter of the size, and no mid-session reminder
+## v0.10.0 (2026-12-27) — a card a quarter of the size, and no mid-session reminder
 
 - **The default card is now `claude_compact`.** It adds about 800 tokens to
   every call, where `claude_voice` adds 3,700. It leaves slightly more for the
