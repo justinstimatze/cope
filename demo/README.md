@@ -2,7 +2,8 @@
 
 Every file here is `README.md` written again from a different voice card,
 through the same prompt (`cope-gate --author-docs`) and the same introspected
-facts. Only the card changed. Build them with `make demo`.
+facts. Only the card changed. Build them with `make demo`. Since the last build, passages
+about features v0.10.0 removed have been corrected by hand.
 
 ## Open two of them
 
@@ -15,7 +16,7 @@ generator, same model. What you can count on the page:
 | | `claude_maximal` | `claude_voice` |
 |---|---|---|
 | paragraphs opening on a bold label | 56 | 0 |
-| em dashes | 83 | 40 |
+| em dashes | 82 | 40 |
 | headings carrying an emoji | 13 | 0 |
 | horizontal rules | 20 | 1 |
 | tables for things that are not tabular | 4 | 0 |
@@ -85,12 +86,12 @@ demonstrated brevity, which its own first line already says.
 <!-- sizes:start -->
 | Card | Output | Characters |
 |---|---|---|
-| `card/demo/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,919 |
-| `card/demo/claude_maximal.effigy` | [`README.claude-maximal.md`](README.claude-maximal.md) | 36,509 |
-| `card/demo/precise.effigy` | [`README.precise.md`](README.precise.md) | 25,478 |
-| `card/demo/caveman.effigy` | [`README.caveman.md`](README.caveman.md) | 23,527 |
-| `card/demo/lecturer.effigy` | [`README.lecturer.md`](README.lecturer.md) | 29,893 |
-| `card/demo/fieldguide.effigy` | [`README.fieldguide.md`](README.fieldguide.md) | 26,123 |
+| `card/demo/claude_voice.effigy` | [`README.claude-voice.md`](README.claude-voice.md) | 26,525 |
+| `card/demo/claude_maximal.effigy` | [`README.claude-maximal.md`](README.claude-maximal.md) | 36,058 |
+| `card/demo/precise.effigy` | [`README.precise.md`](README.precise.md) | 25,160 |
+| `card/demo/caveman.effigy` | [`README.caveman.md`](README.caveman.md) | 23,300 |
+| `card/demo/lecturer.effigy` | [`README.lecturer.md`](README.lecturer.md) | 29,525 |
+| `card/demo/fieldguide.effigy` | [`README.fieldguide.md`](README.fieldguide.md) | 25,732 |
 <!-- sizes:end -->
 
 `card/demo/handoff.effigy` is in the directory and not in the table. It is a
@@ -128,10 +129,10 @@ change and the way it changed is the useful part.
 | Page | scored by the shipped card | scored by its own card |
 |---|---|---|
 | [`README.claude-voice.md`](README.claude-voice.md) | 6 | the same card |
-| [`README.claude-maximal.md`](README.claude-maximal.md) | 20 | 7 |
-| [`README.precise.md`](README.precise.md) | 9 | 7 |
+| [`README.claude-maximal.md`](README.claude-maximal.md) | 19 | 7 |
+| [`README.precise.md`](README.precise.md) | 10 | 8 |
 | [`README.caveman.md`](README.caveman.md) | 5 | 5 |
-| [`README.lecturer.md`](README.lecturer.md) | 11 | 3 |
+| [`README.lecturer.md`](README.lecturer.md) | 12 | 3 |
 | [`README.fieldguide.md`](README.fieldguide.md) | 25 | 5 |
 <!-- scores:end -->
 
@@ -157,7 +158,7 @@ None of that is markup. It is the prose, and the gate found all of it:
 <!-- maximal-hits:start -->
 | rule | hits on `claude_maximal` |
 |---|---|
-| `flip` | 11 |
+| `flip` | 10 |
 | `repeated_opening` | 4 |
 | `load_bearing` | 2 |
 | `clause_symmetry` | 2 |
@@ -195,7 +196,7 @@ hits comes from a sentence rather than from anything you can see at a glance.
 ## Most of the gate never fires on a document
 
 <!-- totals:start -->
-Across 6 renders and 168,449 characters, 7 of the 20 rules fired at all: `labelled_opening` 30, `clause_symmetry` 21, `flip` 15, `repeated_opening` 6, `load_bearing` 2, `echoed_heading` 1, `apology` 1.
+Across 6 renders and 166,300 characters, 7 of the 21 rules fired at all: `labelled_opening` 30, `clause_symmetry` 22, `flip` 14, `repeated_opening` 7, `load_bearing` 2, `echoed_heading` 1, `apology` 1.
 <!-- totals:end -->
 
 Two of them carry it and the rest are a long tail. Nothing else in the gate

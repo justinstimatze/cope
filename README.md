@@ -1,12 +1,12 @@
 # cope
 
-cope ships a card of writing instructions that is on the moment it is installed and scores every reply on two separate counts — how it sounds and how it is shaped — out of an `.effigy` file you can edit or swap for another; a cope is the upper half of a foundry mould, the half carrying the shape being cast into.
+cope ships a card of writing instructions, switched on with one menu choice after install, and checks every reply for two separate things — how it sounds and how it is shaped — out of an `.effigy` file you can edit or swap for another; a cope is the upper half of a foundry mould, the half carrying the shape being cast into.
 
 Every file under `demo/` is this page written again from a different card, same prompt and same facts, so the card is the only thing that changed — [`demo/README.md`](demo/README.md) indexes them, and reading two of them against each other shows what a card does faster than the rest of this page explains it. `demo/README.claude-maximal.md` makes the point in one glance, written from a card that instructs every tic this model is measured to have and hard going on purpose.
 
 ## Voicing and structure
 
-Voicing. What the sentences sound like — register, rhythm, diction, what a paragraph does with a detail, where flair is licensed. It lives in the card, entirely, so swapping the card swaps every word of it. A sentence reaching for the balanced two-beat is a voicing fault, and `clause_symmetry` is the rule that catches it.
+Voicing. What the sentences sound like — register, rhythm, diction, what a paragraph does with a detail, where flair is licensed. A card asks for all of it, so swapping the card swaps every word of the instruction. The checking is split: a card brings its own pattern rules, and the voicing rules that need more than a pattern are compiled into the binary and run under any card that does not decline them. A sentence reaching for the balanced two-beat is a voicing fault, and `clause_symmetry` is the rule that catches it.
 
 Structure. The shape of the reply as a thing the reader has to use: where the decision sits, whether the ending gives `continue` something to refer to, whether an ask is last, whether a claim that the work is done carries anything that could have shown it. Compiled into the binary in `internal/scan`, the same rules whichever card is loaded. A reply that names an open problem in its last paragraph and then stops is a structural fault, and `dangling_end` is the rule that catches it. One reply can be clean on one axis and bad on the other, which is the reason to keep them apart.
 
@@ -20,7 +20,7 @@ The banned surface form. A global `CLAUDE.md` banning the construction that deni
 
 The ending a reader cannot answer. A reply that closes on an open problem and leaves `continue` nothing to refer to costs a whole round trip. Compare the flip, a phrasing habit an instruction can at least name; this one is not a phrasing habit, and no instruction reaches it.
 
-The evidence. One flip in one session is an anecdote about one rule. The claim rests on the blind discrimination test, where a reader shown only a voice's own description of itself picks which of two replies was written under it, and `MEASUREMENTS.md` carries the rate and the caveats.
+The evidence. One flip in one session is an anecdote about one rule. The claim rests on the blind discrimination test, where a reader shown only a voice's own description of itself picks which of two replies was written under it, and `MEASUREMENTS.md` carries the rate and the caveats. That run used the full card, `card/demo/claude_voice.effigy`, with a model as the reader, and the compact card has not been through it.
 
 ## Install
 
@@ -30,7 +30,7 @@ cope-gate --setup
 # then: /config -> Output style -> claude_compact
 ```
 
-`cope-gate --setup`. Emits the output style, wires the three hooks into `~/.claude/settings.json` with absolute paths, and prints the one step left. It backs the settings file up first, adds only what is missing so a second run changes nothing, leaves every other key alone including other tools' hooks on the same events, and refuses to touch a settings file that does not parse — `cope-gate --setup --dry-run` prints what it would change and writes nothing.
+`cope-gate --setup`. Emits the output style, wires the three hooks into `~/.claude/settings.json` with absolute paths, and prints the one step left. Run with `--card <name>`, it installs that card's style and points the hooks at the same card. It backs the settings file up first, adds only what is missing so a second run changes nothing, leaves every other key alone including other tools' hooks on the same events, and refuses to touch a settings file that does not parse — `cope-gate --setup --dry-run` prints what it would change and writes nothing.
 
 The menu entry. `claude_compact`, under `/config` -> Output style, which is the shipped card's id and not the word cope, so a reader scanning that menu for cope will not find it. The standalone `/output-style` command was removed in Claude Code v2.1.91, so `/config` is the way; the same thing can be set as `"outputStyle": "claude_compact"` in `.claude/settings.local.json`.
 
@@ -149,7 +149,7 @@ Lanes. The structure rules vary in one way, and it is not by card: it is by who 
 
 - `interactive` — any turn that is not a loop turn, because somebody is waiting at a terminal and the ending is where they decide what happens next.
 - `loop` — the prompt that opened the turn was `/loop` or `/goal`, or the sentinel a dynamic-pacing loop sends itself. Drops `ask_not_last`, `buried_handoff`, `buried_decision`, `dangling_end`, `forked_end`, and adds `unverified_done` and `loop_ask`. Nobody is reading yet: a report that correctly names what it left open and stops would fail three of the dropped rules, and a question in it lands in a log where the next iteration reads it as an instruction to itself. What replaces them is the claim check — a report saying the work is done has to say what it ran.
-- `external` — the `--pretool` entry, scoring the description, body or content field an external write is about to post rather than a reply, matched against the Linear save tools named in the settings block. Warn-only: it returns `additionalContext` and never a `permissionDecision`, so the call goes through and the model learns what the prose scored, and it writes no session state. Drops `ask_not_last`, `buried_handoff`, `buried_decision`, `dangling_end`, `forked_end`, `short_close`. A ticket has a reader and no ending they can answer, read days later by somebody who was not in the session, which is the condition every surviving rule was written for. `short_close` is the shipped card's own `@shape` rule rather than a built-in, and its premise is the same mismatch one step narrower — a short recap of a body the reader just read in the same turn — so a document's last section, being real content, drops it too. Nothing is swapped in, where the loop lane swapped four for two.
+- `external` — the `--pretool` entry, scoring the description, body or content field an external write is about to post rather than a reply, matched against the Linear save tools named in the settings block. Warn-only: it returns `additionalContext` and never a `permissionDecision`, so the call goes through and the model learns what the prose scored, and it writes no session state. Drops `ask_not_last`, `buried_handoff`, `buried_decision`, `dangling_end`, `forked_end`, `short_close`. A ticket has a reader and no ending they can answer, read days later by somebody who was not in the session, which is the condition every surviving rule was written for. `short_close` is the shipped card's own `@shape` rule rather than a built-in, and its premise is the same mismatch one step narrower — a short recap of a body the reader just read in the same turn — so a document's last section, being real content, drops it too. Nothing is swapped in, where the loop lane swapped five for two.
 
 Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadth fires on three or more distinct rules in a single paragraph. Density fires on one rule hitting the same block three times. Breadth wins when both hold, since naming three rules tells a reader to rewrite the block rather than hunt one construction. Every rule fires on its own and knows nothing about the others, so a report is otherwise a flat list a reader works down hit by hit — three hits across three paragraphs are three small edits, three inside one paragraph are one paragraph to write again. The density half has a measurement behind it. `--check` over 107 tracked documents produced 114 `flip` hits. Seven were worth changing, each one visible as three in a paragraph rather than as anything about the form. Three is the floor on both conditions, because two rules on a paragraph is ordinary and two hits of one is a coincidence a reader can see unaided. Nothing about what fires or how it is scored changes.
 
@@ -186,9 +186,9 @@ Clustering. Printed by the `Stop` hook, by `--check`, and by `--pretool`. Breadt
 
 ## State on disk
 
-`$XDG_STATE_HOME/cope/violations.jsonl`, mode `0600`. One JSON record per violation, carrying the matched text and about 70 characters either side. The log quotes replies back.
+`$XDG_STATE_HOME/cope/violations.jsonl`, mode `0600`. One JSON record per violation, carrying the matched text and the text around it: about 70 characters either side for a pattern rule, up to the whole paragraph for a rule that reads structure. The log quotes replies back.
 
-`$XDG_STATE_HOME/cope/session-<session-id>.json`, mode `0600`. The rolling record `cross_turn_repeat` and the catch-up read: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts.
+`$XDG_STATE_HOME/cope/session-<session-id>.json`, mode `0600`. The rolling record `cross_turn_repeat` and the catch-up read: turn count, characters, timestamps, and which rules fired over a 20-turn window. No prose is stored; phrases and reported hits are kept as 32-bit hashes, so a repeat can be recognised without the text.
 
 ## Editing the card
 
@@ -200,7 +200,7 @@ The `NEVER` budget, 10. Anything over it is reported at load rather than dropped
 
 `@shape <id>: <selector> <predicate> — <why>`, one per line in the card header. The id must not collide with one the gate already has. Selectors: `first paragraph`, `last paragraph`, `every paragraph`, `some paragraph`, `reply`. Predicates: `words <= N`, `words >= N`, `sentences <= N`, `sentences >= N`, `asks`, `does not ask`. A violation is reported in the card's own words rather than in any sentence the binary supplies.
 
-The reason after the dash is required in both forms, because a rule a card wrote and a rule a card refused are equally unreviewable without one.
+Both forms want the reason after the dash, because a rule a card wrote and a rule a card refused are equally unreviewable without one. A missing reason is reported at load: the `@shape` line is then dropped, and the `@gate` line still applies.
 
 ## Calibration
 
@@ -214,7 +214,7 @@ The reason after the dash is required in both forms, because a rule a card wrote
 
 The hit rate is roughly four fifths structure, and the A/B run found that four fifths tracks what a reply was for rather than how it was written — a description of the output rather than a judgement of it. The judgement lives in the discrimination test, which covers voicing only.
 
-The largest limit is the one the voicing-and-structure split above describes. A card can decline a built-in rule and can write one of its own, and the vocabulary it writes in counts words and sentences and asks whether a block poses a question, so the compiled rules remain the only place a check like `clause_symmetry` can live, and a card wanting something outside that vocabulary and outside a `POSTPROC` regex has nowhere to put it. Both directions are the card marking its own homework: a decline lowers that card's score, an assertion raises it, and both are worth reading with the reason attached, which is why the syntax requires one. `MEASUREMENTS.md` has what was run.
+The largest limit is the one the voicing-and-structure split above describes. A card can decline a built-in rule and can write one of its own, and the vocabulary it writes in counts words and sentences and asks whether a block poses a question, so the compiled rules remain the only place a check like `clause_symmetry` can live, and a card wanting something outside that vocabulary and outside a `POSTPROC` regex has nowhere to put it. Both directions are the card marking its own homework: a decline lowers that card's score, an assertion raises it, and both are worth reading with the reason attached, which is why a missing one is reported. `MEASUREMENTS.md` has what was run.
 
 ## Layout
 
@@ -229,7 +229,7 @@ The largest limit is the one the voicing-and-structure split above describes. A 
 | `replay/` | the blind-pairs and discrimination harnesses, and their own README |
 | `follow/` | a weekly job that drafts and measures candidate rules when Wikipedia's "Signs of AI writing" changes, with its own README |
 | `demo/` | this README written again under each demo card |
-| `tools/` | card compiler, effigy-backed scorer, cross-project sweep |
+| `tools/` | README generator, effigy-backed scorer, cross-project sweep |
 | `MEASUREMENTS.md` | what was run, on how much text, and what it said |
 
 ---

@@ -233,7 +233,8 @@ hits, so a rate built on all eight rules is mostly reporting something else.
 Whether that stability is the card working or those moves simply being rare is
 not answerable from this data.
 
-Reproduce with `cope-gate --ab-report`, which now prints both tables.
+`cope-gate --ab-report` printed both tables. It was removed in v0.10.0 with the
+reminder it measured, so reproducing them needs v0.9.2.
 
 ### Seven new detectors, all of them dead (2026-07-29)
 

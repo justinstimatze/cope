@@ -35,6 +35,35 @@ func TestUnverifiedDoneWantsSomethingToCheck(t *testing.T) {
 	}
 }
 
+// The claim must not count as its own evidence, and "done" has more than one
+// spelling.
+func TestUnverifiedDoneCatchesBareClaims(t *testing.T) {
+	for _, text := range []string{
+		"All tests pass.",
+		"The tests failed before and they are fixed. Everything passes.",
+		"Done.",
+		"All done!",
+		"I've implemented the feature.",
+		"I fixed the bug.",
+		"I read it twice to make sure everything works.",
+	} {
+		if v := UnverifiedDone(text); len(v) != 1 {
+			t.Errorf("%q gave %d violations, want 1", text, len(v))
+		}
+	}
+	for _, text := range []string{
+		"All tests pass.\n\n--- PASS: TestLoop",
+		"Done. Ran make check on the branch.",
+		"The migration is not done.",
+		"Waiting on that pass.",
+		"The silence matched only its fixed phrases.",
+	} {
+		if v := UnverifiedDone(text); len(v) != 0 {
+			t.Errorf("%q should be clean, got %+v", text, v)
+		}
+	}
+}
+
 // A report that stops without claiming anything has nothing to verify, so the
 // rule must stay quiet rather than treating silence as a bad claim.
 func TestUnverifiedDoneIgnoresAReportThatClaimsNothing(t *testing.T) {

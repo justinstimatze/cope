@@ -97,24 +97,30 @@ func NeedsAnswerableReader() []string {
 var (
 	// A claim that work is finished, working, or correct.
 	doneClaim = regexp.MustCompile(`(?i)\b(?:` +
+		// "pass" only after a plural, because "this pass" is a noun.
+		`(?:tests|checks)\s+(?:now\s+)?pass|` +
 		`(?:tests?|suite|build|lint|vet|checks?|ci|everything|it|that|this|all of it)\s+` +
-		`(?:now\s+)?(?:passes|pass|passed|builds|compiles|works|is green|are green|succeeded)|` +
-		`(?:is|are|it's|its)\s+(?:now\s+)?(?:fixed|working|done|green|resolved|verified|passing)|` +
-		`(?:i|i've|i have)\s+(?:verified|confirmed)\b|` +
+		`(?:now\s+)?(?:passes|passed|builds|compiles|works|is green|are green|succeeded)|` +
+		`(?:is|are|it's)\s+(?:now\s+)?(?:fixed|working|done|green|resolved|verified|passing)|` +
+		`(?:i|i've|i have)\s+(?:now\s+)?(?:verified|confirmed|implemented|fixed|finished|completed|resolved)\b|` +
 		`no (?:errors|failures|regressions)\b` +
-		`)`)
+		`)|^(?:all\s+)?(?:done|fixed|finished|complete|completed|implemented)[.!]*$`)
 
 	// Evidence that something was actually executed: a command, an exit status,
 	// a count, a path. Deliberately generous — the rule is looking for the
 	// absence of any anchor at all, not for a well-formed citation. A report
 	// that names a file and a number has done the thing this asks for even if
 	// it never prints a command line.
+	//
+	// PASS and FAIL are matched in capitals only, the way a test runner prints
+	// them. In any case, "All tests pass." was its own evidence. "make" wants a
+	// target for the same reason: "make sure" is not a command.
 	ranEvidence = regexp.MustCompile(`(?i)(?:` +
 		"`[^`\n]+`|" + // inline code, which Redact blanks — so this runs on the raw text
 		"```|" +
-		`\bgo (?:test|build|vet|run)\b|\b(?:make|npm|pnpm|yarn|cargo|pytest|python3?|bash|git)\s+[a-z]|` +
+		`\bgo (?:test|build|vet|run)\b|\bmake (?:test|check|build|install|lint|all|ci)\b|\b(?:npm|pnpm|yarn|cargo|pytest|python3?|bash|git)\s+[a-z]|` +
 		`\bexit (?:code )?\d|\b\d+\s*/\s*\d+\b|\b\d+\s+(?:tests?|checks?|files?|cases?)\b|` +
-		`\bok\s+github\.com|\bPASS\b|\bFAIL\b|` +
+		`\bok\s+github\.com|(?-i:\bPASS\b|\bFAIL\b)|` +
 		`[\w./-]+\.(?:go|py|ts|tsx|js|md|json|ya?ml|sh|rs|java|rb):\d+|` +
 		`[\w./-]+\.(?:go|py|ts|tsx|js|md|json|ya?ml|sh|rs|java|rb)\b` +
 		`)`)
@@ -208,9 +214,9 @@ func loopAsk(ps []string) []Violation {
 // CheckLane runs the card over one piece of prose with the lane's rules.
 //
 // Interactive is Check unchanged, so nothing measured before this existed
-// changes meaning. The loop lane drops the four rules that assume a reader who
+// changes meaning. The loop lane drops the five rules that assume a reader who
 // can answer and adds the two that assume one who cannot. The external lane
-// drops the same four, plus short_close specifically
+// drops the same five, plus short_close specifically
 // (assumesConversationalClose), and adds nothing — see LaneExternal.
 func (c *Card) CheckLane(text string, minCV float64, lane string) []Violation {
 	v := c.Check(text, minCV)
@@ -229,7 +235,7 @@ func (c *Card) CheckLane(text string, minCV float64, lane string) []Violation {
 	}
 	if lane == LaneExternal {
 		// Allow runs again because the filter above can only remove, and a card
-		// that gated one of the four has already had it dropped twice over.
+		// that gated one of the five has already had it dropped twice over.
 		return c.Allow(kept)
 	}
 	raw := rawParagraphs(Redact(text))

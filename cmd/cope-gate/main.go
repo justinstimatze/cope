@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -100,7 +101,13 @@ func withFinalMessage(text, final string) string {
 
 // finalMessageViolations runs the blocking rules over the turn completed with
 // its final message, returning only hits the transcript-only pass missed.
-func finalMessageViolations(c *scan.Card, text, final string, have []scan.Violation) []scan.Violation {
+//
+// A loop turn has no reader to hand a command to, so its lane drops the rule
+// here as CheckLane drops it everywhere else.
+func finalMessageViolations(c *scan.Card, text, final, lane string, have []scan.Violation) []scan.Violation {
+	if lane == scan.LaneLoop {
+		return nil
+	}
 	full := withFinalMessage(text, final)
 	if full == text {
 		return nil
@@ -252,7 +259,7 @@ func main() {
 	}
 
 	if *opt.setup {
-		os.Exit(runSetup(c, *opt.dryRun, *opt.docsHook))
+		os.Exit(runSetup(c, *opt.dryRun, *opt.docsHook, cardFlag(*rulesPath, *opt.cardName)))
 	}
 
 	if *opt.outputStyle {
@@ -288,8 +295,7 @@ func main() {
 	}
 
 	if *check != "" {
-		// Comma-separated, matching -render-for rather than inventing a
-		// second way to pass a list — this is also what keeps a sweep out of
+		// Comma-separated, which also keeps a sweep out of
 		// Go's flag package, which stops parsing flags at the first bare word
 		// and would silently swallow anything typed after a positional path
 		// as more paths.
@@ -320,8 +326,9 @@ func main() {
 	}
 
 	v, phrases := checkTurn(c, in.SessionID, turn, *minCV)
-	recordTurn(in.SessionID, turn, v, len(turn.Text), phrases)
-	v = append(v, finalMessageViolations(c, turn.Text, in.LastAssistantMessage, v)...)
+	final := finalMessageViolations(c, turn.Text, in.LastAssistantMessage, turn.Lane, v)
+	recordTurn(in.SessionID, turn, v, final, len(turn.Text), phrases)
+	v = append(v, final...)
 	if len(v) == 0 {
 		return
 	}
@@ -532,7 +539,10 @@ func readHookInput() (hookInput, bool) {
 // next UserPromptSubmit can say what has actually been happening. Every failure
 // is swallowed: this is advisory, and losing it costs one turn of
 // personalisation rather than the hook.
-func recordTurn(sessionID string, t transcript.Turn, v []scan.Violation, chars int, phrases []uint32) {
+//
+// final is what the reply's last message added, kept apart because the catch-up
+// has to know it was already reported.
+func recordTurn(sessionID string, t transcript.Turn, v, final []scan.Violation, chars int, phrases []uint32) {
 	if !sessionIDRe.MatchString(sessionID) {
 		return
 	}
@@ -542,7 +552,12 @@ func recordTurn(sessionID string, t transcript.Turn, v []scan.Violation, chars i
 	}
 	s := state.Load(dir, sessionID)
 	s.Lane = t.Lane
-	s.Record(t.Key, ruleIDs(v), chars, time.Now(), phrases...)
+	s.Record(t.Key, append(ruleIDs(v), ruleIDs(final)...), chars, time.Now(), phrases...)
+	sums := make([]uint32, 0, len(final))
+	for _, x := range final {
+		sums = append(sums, violationSum(x))
+	}
+	s.SetFinal(t.Key, sums)
 	_ = s.Save(dir)
 	state.Prune(dir, 7*24*time.Hour, time.Now())
 }
@@ -617,6 +632,7 @@ func catchUp(c *scan.Card, in hookInput, minCV float64, logPath string) {
 		prefix, _ := checkAgainst(c, s, head, minCV)
 		fresh = unreported(prefix, full)
 	}
+	fresh = dropReported(s.Final(turn.Key), fresh)
 	s.Lane = turn.Lane
 	s.Record(turn.Key, ruleIDs(full), len(turn.Text), time.Now(), phrases...)
 	_ = s.Save(dir)
@@ -626,17 +642,20 @@ func catchUp(c *scan.Card, in hookInput, minCV float64, logPath string) {
 }
 
 // unreported returns the violations in full that prev does not already account
-// for, as a multiset so a repeated tic is not collapsed to one. Violation is
-// all strings, so it is comparable and needs no key function.
+// for, as a multiset so a repeated tic is not collapsed to one.
+//
+// Hits are compared by violationKey and not as whole structs: Context is the
+// text around a hit, so a hit near the end of the prefix reads differently once
+// the close arrives and would be reported a second time.
 func unreported(prev, full []scan.Violation) []scan.Violation {
-	seen := make(map[scan.Violation]int, len(prev))
+	seen := make(map[string]int, len(prev))
 	for _, x := range prev {
-		seen[x]++
+		seen[violationKey(x)]++
 	}
 	var out []scan.Violation
 	for _, x := range full {
-		if seen[x] > 0 {
-			seen[x]--
+		if k := violationKey(x); seen[k] > 0 {
+			seen[k]--
 			continue
 		}
 		out = append(out, x)
@@ -644,9 +663,41 @@ func unreported(prev, full []scan.Violation) []scan.Violation {
 	return out
 }
 
-// splitCommaList trims and drops empties, the shape -render-for already
-// wanted and -check now needs too. -ab-arms keeps its own loop; it validates
-// each name against a known set, which this would only get in the way of.
+// violationKey identifies a hit across two passes over the same growing reply.
+// paragraph_uniformity describes the whole reply, and its Matched lists every
+// paragraph's length, so it is one hit however many paragraphs arrive.
+func violationKey(x scan.Violation) string {
+	if x.RuleID == "paragraph_uniformity" {
+		return x.RuleID
+	}
+	return x.RuleID + "\x00" + x.Matched
+}
+
+func violationSum(x scan.Violation) uint32 {
+	h := fnv.New32a()
+	h.Write([]byte(violationKey(x)))
+	return h.Sum32()
+}
+
+// dropReported removes the hits the Stop pass already took from the reply's
+// final message, one for one.
+func dropReported(sums []uint32, v []scan.Violation) []scan.Violation {
+	seen := map[uint32]int{}
+	for _, s := range sums {
+		seen[s]++
+	}
+	var out []scan.Violation
+	for _, x := range v {
+		if k := violationSum(x); seen[k] > 0 {
+			seen[k]--
+			continue
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// splitCommaList splits a -check value, trimming and dropping empties.
 func splitCommaList(spec string) []string {
 	var out []string
 	for _, s := range strings.Split(spec, ",") {

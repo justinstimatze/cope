@@ -20,10 +20,14 @@ package main
 // remove that failure rather than document it.
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -67,7 +71,7 @@ func upgradeMatcher(entries any) bool {
 		}
 		ours := true
 		for _, h := range hooks {
-			ours = ours && hasCopeHook(h)
+			ours = ours && isCopeHook(h)
 		}
 		if ours {
 			entry["matcher"] = preToolMatcher()
@@ -104,23 +108,26 @@ func docsHookMatcher() string {
 // opens afterward — the one hook here whose blast radius outlives the install
 // that turned it on, which is the whole reason it needs asking for rather than
 // arriving with the rest. See cmd/cope-gate/docshook.go.
-func setupHooks(self string, docsHook bool) map[string]any {
+//
+// base is the command every entry starts with: this binary, plus the card flag
+// when --setup ran with a card, so the gate scores the card the style writes.
+func setupHooks(base string, docsHook bool) map[string]any {
 	hooks := map[string]any{
 		"Stop": []any{map[string]any{
 			"matcher": "",
 			"hooks": []any{map[string]any{
-				"type": "command", "command": self, "timeout": 10, "async": true,
+				"type": "command", "command": base, "timeout": 10, "async": true,
 			}},
 		}},
 		"UserPromptSubmit": []any{map[string]any{
 			"hooks": []any{map[string]any{
-				"type": "command", "command": self + " --catchup",
+				"type": "command", "command": base + " --catchup",
 			}},
 		}},
 		"PreToolUse": []any{map[string]any{
 			"matcher": preToolMatcher(),
 			"hooks": []any{map[string]any{
-				"type": "command", "command": self + " --pretool", "timeout": 10,
+				"type": "command", "command": base + " --pretool", "timeout": 10,
 			}},
 		}},
 	}
@@ -128,7 +135,7 @@ func setupHooks(self string, docsHook bool) map[string]any {
 		hooks["PostToolUse"] = []any{map[string]any{
 			"matcher": docsHookMatcher(),
 			"hooks": []any{map[string]any{
-				"type": "command", "command": self + " --posttool", "timeout": 10,
+				"type": "command", "command": base + " --posttool", "timeout": 10,
 			}},
 		}}
 	}
@@ -140,15 +147,128 @@ func setupHooks(self string, docsHook bool) map[string]any {
 // than the full command means a hook wired by hand with a different path, or
 // with extra flags, still counts as present — adding a duplicate would double
 // every score.
-func hasCopeHook(existing any) bool {
-	b, err := json.Marshal(existing)
-	if err != nil {
-		return false
+func hasCopeHook(entries any) bool {
+	list, _ := entries.([]any)
+	for _, e := range list {
+		entry, _ := e.(map[string]any)
+		hooks, _ := entry["hooks"].([]any)
+		for _, h := range hooks {
+			if isCopeHook(h) {
+				return true
+			}
+		}
 	}
-	return strings.Contains(string(b), "cope-gate")
+	return false
 }
 
-func runSetup(c *scan.Card, dryRun, docsHook bool) int {
+// isCopeHook reports whether one hook's command runs this binary. It compares
+// the basename of each word in the command, so another tool whose path merely
+// contains "cope-gate" does not count.
+func isCopeHook(h any) bool {
+	hook, _ := h.(map[string]any)
+	cmd, _ := hook["command"].(string)
+	words := strings.FieldsFunc(cmd, func(r rune) bool {
+		return strings.ContainsRune(" \t\n'\";&|()", r)
+	})
+	for _, w := range words {
+		switch filepath.Base(w) {
+		case "cope-gate", "cope-gate.exe", filepath.Base(os.Args[0]):
+			return true
+		}
+	}
+	return false
+}
+
+// cardFlag is the flag that makes a hook load the card --setup ran with, or ""
+// for the built-in card. It resolves in loadCard's order, $COPE_CARD included,
+// because a hook does not reliably inherit the shell's environment. A path is
+// made absolute, since a hook runs from whatever directory the session is in.
+func cardFlag(rules, name string) string {
+	if rules == "" && name == "" {
+		name = os.Getenv("COPE_CARD")
+	}
+	flagName, value := "--card", name
+	if rules != "" {
+		flagName, value = "--rules", rules
+	}
+	if value == "" {
+		return ""
+	}
+	if flagName == "--rules" || strings.ContainsRune(value, filepath.Separator) ||
+		strings.HasSuffix(value, ".effigy") || strings.HasSuffix(value, ".json") {
+		if abs, err := filepath.Abs(value); err == nil {
+			value = abs
+		}
+	}
+	return " " + flagName + " " + shellQuote(value)
+}
+
+var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+func shellQuote(s string) string {
+	if shellSafe.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// setupCommand matches a command an earlier --setup could have written: the
+// binary, an optional card flag, an optional mode. Anything else was edited by
+// hand and is left alone.
+var setupCommand = regexp.MustCompile(
+	`^('[^']+'|\S+)(?: --(?:card|rules) (?:'(?:[^']|'\\'')*'|\S+))?( --(?:catchup|refresher|pretool|posttool))?$`)
+
+// syncCard points cope's own hooks at the card this --setup ran with and
+// reports whether any changed, and how many hand-edited ones it left on
+// another card. Without it, a second --setup with another card
+// would install that card's style and go on scoring against the first.
+func syncCard(entries any, card string) (changed bool, skipped int) {
+	list, _ := entries.([]any)
+	for _, e := range list {
+		entry, _ := e.(map[string]any)
+		hooks, _ := entry["hooks"].([]any)
+		for _, h := range hooks {
+			if !isCopeHook(h) {
+				continue
+			}
+			hook := h.(map[string]any)
+			old := hook["command"].(string)
+			m := setupCommand.FindStringSubmatch(old)
+			if m == nil {
+				if card != "" && !strings.Contains(old, strings.TrimSpace(card)) {
+					skipped++
+				}
+				continue
+			}
+			if want := m[1] + card + m[2]; want != old {
+				hook["command"] = want
+				changed = true
+			}
+		}
+	}
+	return changed, skipped
+}
+
+// parseSettings decodes settings.json. Numbers stay as written, because a trip
+// through float64 rounds a large integer. A file holding only null is empty.
+func parseSettings(raw []byte) (map[string]any, error) {
+	var settings map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&settings); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("extra data after the settings object")
+	}
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	return settings, nil
+}
+
+// runSetup does the install. card is what cardFlag returned.
+func runSetup(c *scan.Card, dryRun, docsHook bool, card string) int {
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cope-gate: cannot resolve my own path: %v\n", err)
@@ -178,7 +298,7 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 	raw, readErr := os.ReadFile(settingsPath)
 	switch {
 	case readErr == nil:
-		if err := json.Unmarshal(raw, &settings); err != nil {
+		if settings, err = parseSettings(raw); err != nil {
 			fmt.Fprintf(os.Stderr,
 				"cope-gate: %s does not parse (%v)\n"+
 					"  leaving it alone — Claude Code ignores an unparseable settings file entirely,\n"+
@@ -195,7 +315,7 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 		hooks = map[string]any{}
 	}
 	var added []string
-	for event, block := range setupHooks(self, docsHook) {
+	for event, block := range setupHooks(shellQuote(self)+card, docsHook) {
 		if hasCopeHook(hooks[event]) {
 			continue
 		}
@@ -212,9 +332,15 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 	// the same three events in a different order on every run.
 	sort.Strings(added)
 	upgraded := upgradeMatcher(hooks["PreToolUse"])
+	recarded, skipped := false, 0
+	for _, event := range []string{"Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse"} {
+		changed, n := syncCard(hooks[event], card)
+		recarded = recarded || changed
+		skipped += n
+	}
 	settings["hooks"] = hooks
 
-	if len(added) == 0 && !upgraded {
+	if len(added) == 0 && !upgraded && !recarded {
 		fmt.Println("hooks already wired, nothing to add")
 	} else if dryRun {
 		if len(added) > 0 {
@@ -222,6 +348,9 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 		}
 		if upgraded {
 			fmt.Printf("would update the PreToolUse matcher in %s to cover every Linear server\n", settingsPath)
+		}
+		if recarded {
+			fmt.Printf("would point the hooks in %s at %s\n", settingsPath, cardLabel(card))
 		}
 	} else {
 		if err := writeSettings(settingsPath, settings, raw); err != nil {
@@ -234,6 +363,13 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 		if upgraded {
 			fmt.Printf("updated the PreToolUse matcher in %s to cover every Linear server\n", settingsPath)
 		}
+		if recarded {
+			fmt.Printf("pointed the hooks in %s at %s\n", settingsPath, cardLabel(card))
+		}
+	}
+
+	if skipped > 0 {
+		fmt.Printf("left %d hand-edited cope hook(s) alone; they score another card until you add%s to them\n", skipped, card)
 	}
 
 	fmt.Println()
@@ -243,6 +379,13 @@ func runSetup(c *scan.Card, dryRun, docsHook bool) int {
 	fmt.Println("The style is the part read once at session start, so it applies at the")
 	fmt.Println("next session or after /clear.")
 	return 0
+}
+
+func cardLabel(card string) string {
+	if card == "" {
+		return "the built-in card"
+	}
+	return "the card from" + card
 }
 
 // writeSettings backs the file up, then replaces it atomically.

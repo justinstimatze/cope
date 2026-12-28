@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/justinstimatze/cope/internal/scan"
+	"github.com/justinstimatze/cope/internal/transcript"
 )
 
 // The gate must work from a clone at any path and from `go install` with no
@@ -207,12 +209,76 @@ func TestFinalMessageViolations(t *testing.T) {
 	}
 	seenAtStop := "Checking the gate."
 	final := "The fix is deployed. Please rerun `~/run-repo-move.sh` in your terminal.\n\nThe gate changed.\n\nA gap remains.\n\nNothing is committed."
-	v := finalMessageViolations(c, seenAtStop, final, nil)
+	v := finalMessageViolations(c, seenAtStop, final, scan.LaneInteractive, nil)
 	if len(v) != 1 || v[0].RuleID != "buried_handoff" || v[0].Action != "reject" {
 		t.Fatalf("final message's buried command missed: %+v", v)
 	}
-	if v := finalMessageViolations(c, seenAtStop+"\n\n"+final, final, nil); v != nil {
+	if v := finalMessageViolations(c, seenAtStop+"\n\n"+final, final, scan.LaneInteractive, nil); v != nil {
 		t.Errorf("transcript already complete, still rescored: %+v", v)
+	}
+}
+
+func TestFinalMessageRuleIsOffInALoop(t *testing.T) {
+	final := "Run `~/run-x.sh` now.\n\nThe gate changed.\n\nNothing is committed."
+	c := &scan.Card{}
+	if v := finalMessageViolations(c, "Checking.", final, scan.LaneInteractive, nil); len(v) != 1 {
+		t.Fatalf("fixture no longer fires: %+v", v)
+	}
+	if v := finalMessageViolations(c, "Checking.", final, scan.LaneLoop, nil); len(v) != 0 {
+		t.Errorf("buried_handoff fired in the loop lane: %+v", v)
+	}
+}
+
+// Text arriving after Stop changes a hit's Context and not the hit.
+func TestUnreportedIgnoresGrownContext(t *testing.T) {
+	prev := []scan.Violation{
+		{RuleID: "flip", Matched: "not x, it's y", Context: "short"},
+		{RuleID: "paragraph_uniformity", Matched: "20/20/20/20 words"},
+	}
+	full := []scan.Violation{
+		{RuleID: "flip", Matched: "not x, it's y", Context: "short, and the close"},
+		{RuleID: "paragraph_uniformity", Matched: "20/20/20/20/20 words"},
+	}
+	if got := unreported(prev, full); len(got) != 0 {
+		t.Errorf("reported again: %+v", got)
+	}
+}
+
+// The Stop pass takes buried_handoff from the payload's final message, before
+// the transcript has it. The catch-up must not log the same command again.
+func TestCatchUpDoesNotRepeatTheFinalMessage(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	const session = "session-0001"
+	c := &scan.Card{}
+	final := "Run `~/run-x.sh` now.\n\nThe gate changed.\n\nNothing is committed."
+	transcriptPath := filepath.Join(t.TempDir(), "t.jsonl")
+	write := func(texts ...string) {
+		var b strings.Builder
+		b.WriteString(`{"type":"user","uuid":"u1","message":{"role":"user","content":"go"}}` + "\n")
+		for _, s := range texts {
+			q, _ := json.Marshal(s)
+			b.WriteString(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":` + string(q) + `}]}}` + "\n")
+		}
+		if err := os.WriteFile(transcriptPath, []byte(b.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Checking the gate.")
+	turn, err := transcript.LastTurn(transcriptPath)
+	if err != nil || turn.Key == "" {
+		t.Fatalf("turn %+v, err %v", turn, err)
+	}
+	late := finalMessageViolations(c, turn.Text, final, turn.Lane, nil)
+	if len(late) != 1 {
+		t.Fatalf("fixture no longer fires: %+v", late)
+	}
+	recordTurn(session, turn, nil, late, len(turn.Text), nil)
+
+	write("Checking the gate.", final)
+	logPath := filepath.Join(t.TempDir(), "violations.jsonl")
+	catchUp(c, hookInput{SessionID: session, TranscriptPath: transcriptPath}, 0.35, logPath)
+	if b, _ := os.ReadFile(logPath); strings.Contains(string(b), "buried_handoff") {
+		t.Errorf("logged a second time:\n%s", b)
 	}
 }
 

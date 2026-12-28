@@ -10,7 +10,7 @@ bin/
 # checkouts that predate the move, and because --log can point anywhere.
 violations.jsonl
 
-# CI clones effigy here to check card/rules.json against the .effigy source.
+# A local effigy checkout, for tools/run_postproc.py.
 .effigy/
 
 # Measurement scratch that hardcodes one machine's transcript layout.

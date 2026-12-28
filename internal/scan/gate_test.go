@@ -22,11 +22,10 @@ func TestGateParsesRuleAndReason(t *testing.T) {
 	}
 }
 
-func TestGateAcceptsHyphenAndNoReason(t *testing.T) {
+func TestGateAcceptsHyphen(t *testing.T) {
 	for _, line := range []string{
 		"apology off - the register never apologises",
 		"apology off -- the register never apologises",
-		"apology off",
 	} {
 		c := &Card{Gate: []string{line}}
 		got, err := c.Gates()
@@ -36,6 +35,22 @@ func TestGateAcceptsHyphenAndNoReason(t *testing.T) {
 		if len(got) != 1 || got[0].Rule != "apology" {
 			t.Fatalf("%q parsed to %+v", line, got)
 		}
+	}
+}
+
+// A missing reason is reported and the exemption still holds: cards written
+// before the check must not change score.
+func TestGateWithoutAReasonIsReportedAndApplied(t *testing.T) {
+	c := &Card{Gate: []string{"apology off"}}
+	got, err := c.Gates()
+	if err == nil {
+		t.Error("a missing reason was not reported")
+	}
+	if len(got) != 1 || got[0].Rule != "apology" {
+		t.Fatalf("directive dropped: %+v", got)
+	}
+	if v := c.Allow([]Violation{{RuleID: "apology"}}); len(v) != 0 {
+		t.Errorf("exemption not applied: %+v", v)
 	}
 }
 
