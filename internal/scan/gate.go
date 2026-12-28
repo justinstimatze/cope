@@ -47,7 +47,9 @@ type GateDirective struct {
 //
 //	@gate dangling_end off — VOICE holds the conclusion back on purpose
 //
-// The em dash is optional and so is everything after it. Only "off" is
+// The dash can be any of the three forms parseGate splits on. A line with no
+// reason still applies, since cards written before this was checked would
+// otherwise change score, but it is reported at load. Only "off" is
 // accepted: rules are on by default, so there is nothing for "on" to mean, and
 // silently accepting it would let a card think it had enabled something.
 const gateSyntax = `@gate <rule_id> off — <why>`
@@ -81,6 +83,9 @@ func (c *Card) Gates() ([]GateDirective, error) {
 		}
 		seen[d.Rule] = true
 		out = append(out, d)
+		if d.Why == "" {
+			bad = append(bad, fmt.Sprintf("%s is off with no reason after the dash; still applied, but say why", d.Rule))
+		}
 	}
 	if len(bad) > 0 {
 		return out, fmt.Errorf("@gate: %s\n  syntax: %s", strings.Join(bad, "; "), gateSyntax)

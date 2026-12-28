@@ -234,7 +234,7 @@ type layoutFact struct {
 // `formatting`, `ending` and `handoff` are structure.
 //
 // Lane is empty for a rule that runs in both. internal/scan/loop.go drops the
-// four interactive ending rules for a turn nobody is present to answer and adds
+// five interactive ending rules for a turn nobody is present to answer and adds
 // the two loop ones in their place.
 var shapeRules = []shapeFact{
 	{"labelled_opening", "structure", "", "a prose paragraph opening on a short verbless fragment that the rest of it unpacks; an ordinal counts as the label. List blocks and paragraphs under twelve words are skipped, and so is the bolded form — the card dropped its bold_label rule in July 2026 after blind readers named bold and bullets as something they wanted, so an opener written as a bold label is deliberately unpoliced"},
@@ -332,15 +332,15 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 		StyleInstall: styleInstallFact{
 			Block: fmt.Sprintf("go install %s/cmd/cope-gate@latest\ncope-gate --setup\n# then: /config -> Output style -> %s",
 				"github.com/justinstimatze/cope", shippedStyleName()),
-			Setup:  "cope-gate --setup does the whole install: emits the output style, wires the three hooks into ~/.claude/settings.json with absolute paths, and prints the one step left. It backs the settings file up first, adds only what is missing so a second run changes nothing, leaves every other key alone including other tools' hooks on the same events, and refuses to touch a settings file that does not parse. --setup --dry-run prints what it would change and writes nothing",
+			Setup:  "cope-gate --setup does the whole install: emits the output style, wires the three hooks into ~/.claude/settings.json with absolute paths, and prints the one step left. Run with --card <name>, it installs that card's style and points the hooks at the same card. It backs the settings file up first, adds only what is missing so a second run changes nothing, leaves every other key alone including other tools' hooks on the same events, and refuses to touch a settings file that does not parse. --setup --dry-run prints what it would change and writes nothing",
 			Emit:   "cope-gate --output-style writes the loaded card to ~/.claude/output-styles/<card>.md, and COPE_CARD=<name> in front of it emits a different one",
 			Select: fmt.Sprintf("pick it under /config -> Output style. The entry to look for is named %q, which is the shipped card's id and not the word cope — say the name, because a reader scanning that menu for something called cope will not find it. The standalone /output-style command was removed in Claude Code v2.1.91, so /config is the way; the same thing can be set as \"outputStyle\": %q in .claude/settings.local.json", shippedStyleName(), shippedStyleName()),
 			Timing: "a style is read once at session start, so a new selection or a re-emitted card applies at the next session or after /clear",
 			Why:    "an output style goes at the end of the system prompt and the harness re-reminds the model of it during the conversation, which is why the card lands here and did not through the hook",
 		},
 		StateFiles: []stateFact{
-			{"$XDG_STATE_HOME/cope/violations.jsonl", "0600", "one JSON record per violation, carrying the matched text and about 70 characters either side"},
-			{"$XDG_STATE_HOME/cope/session-<session-id>.json", "0600", "the rolling record cross_turn_repeat and the catch-up read: turn count, characters, and which rules fired over a 20-turn window. No prose is stored, only rule names and counts"},
+			{"$XDG_STATE_HOME/cope/violations.jsonl", "0600", "one JSON record per violation, carrying the matched text and the text around it: about 70 characters either side for a pattern rule, up to the whole paragraph for a rule that reads structure"},
+			{"$XDG_STATE_HOME/cope/session-<session-id>.json", "0600", "the rolling record cross_turn_repeat and the catch-up read: turn count, characters, timestamps, and which rules fired over a 20-turn window. No prose is stored; phrases and reported hits are kept as 32-bit hashes, so a repeat can be recognised without the text"},
 		},
 		Layout: []layoutFact{
 			{"card/claude_compact.effigy", "the shipped card, in effigy notation"},
@@ -352,7 +352,7 @@ func collectFacts(c *scan.Card, fs *flag.FlagSet) docsFacts {
 			{"replay/", "the blind-pairs and discrimination harnesses, and their own README"},
 			{"follow/", "a weekly job that drafts and measures candidate rules when Wikipedia's \"Signs of AI writing\" changes, with its own README"},
 			{"demo/", "this README written again under each demo card"},
-			{"tools/", "card compiler, effigy-backed scorer, cross-project sweep"},
+			{"tools/", "README generator, effigy-backed scorer, cross-project sweep"},
 			{"MEASUREMENTS.md", "what was run, on how much text, and what it said"},
 		},
 		Clustering: clusterFact{
@@ -468,8 +468,8 @@ for the reader to act on so a rule about replies has something to match.
 
 1. Title, one sentence saying what cope is, and facts.name_origin worked in
    wherever it sits best. One clause, not a paragraph. The sentence has to carry
-   three things: that cope ships an opinionated card that is on once installed
-   and is the whole product for most readers, that it checks two different jobs
+   three things: that cope ships an opinionated card, switched on with one menu
+   choice after install, which is the whole product for most readers, that it checks two different jobs
    rather than one — how a reply sounds and how it is shaped — and only then
    that the card is a file, so it can be edited or swapped. Do NOT open by
    describing a card the reader writes. Most readers will never write one; the
@@ -502,8 +502,11 @@ for the reader to act on so a rule about replies has something to match.
    at the end of it.
 2. The two things, from facts.axes. This is the frame every later section is
    written against, so it comes second and stays short — five or six sentences.
-   Voicing is what the sentences sound like, it lives in the card, and swapping
-   the card swaps it; that is the half with a measured result behind it.
+   Voicing is what the sentences sound like. A card asks for all of it, so
+   swapping the card swaps the instruction; the checking is split, because the
+   voicing rules that need more than a pattern are compiled into the binary and
+   run under any card that does not decline them. That is the half with a
+   measured result behind it.
    Structure is where the decision sits and how the reply ends, and it is
    compiled into the binary, so it is the same whichever card is loaded. Give
    the reader one concrete instance of each so the distinction is not abstract:
@@ -551,7 +554,9 @@ for the reader to act on so a rule about replies has something to match.
    Close by saying the flip is an anecdote about one rule and naming what the
    claim actually rests on: the blind discrimination test, where a reader shown
    only a voice's own description of itself picks which of two replies was
-   written under it. Send them to MEASUREMENTS.md for the rate and the caveats.
+   written under it. Say that run used the full card, claude_voice, with a model
+   as the reader, and that the compact card has not been through it. Send them
+   to MEASUREMENTS.md for the rate and the caveats.
    Do not cite the blind preference runs here — both sides of those were written
    under a card, so they compare two ways of writing well and cannot see a voice
    being swapped.
@@ -707,9 +712,10 @@ for the reader to act on so a rule about replies has something to match.
    — a reader writing a card needs the selectors and predicates spelled out, and
    an approximation of them is worse than none. Say that a rule id has to be one
    the gate has for @gate and must not collide with one for @shape, and that a
-   wrong id is reported at load rather than ignored. Say the reason after the
-   dash is required in both, because a rule a card wrote and a rule a card
-   refused are equally unreviewable without one. Note that a declined rule still
+   wrong id is reported at load rather than ignored. Say both want the reason
+   after the dash, because a rule a card wrote and a rule a card refused are
+   equally unreviewable without one, and that a missing one is reported at load:
+   the @shape line is then dropped and the @gate line still applies. Note that a declined rule still
    runs and only this card's score drops it, so a backfill still reports what it
    would have caught, and that a @shape violation is reported in the card's own
    words rather than in any sentence the binary supplies.
@@ -734,8 +740,8 @@ for the reader to act on so a rule about replies has something to match.
    wanting something outside both that vocabulary and a POSTPROC regex still has
    nowhere to put it. Say too that both directions are the card marking its own
    homework: a decline lowers that card's score and an assertion raises it, both
-   are worth reading with the reason attached, and that is why the syntax
-   requires one. Name the limit by the opening section's title rather than by a
+   are worth reading with the reason attached, and that is why a missing one
+   is reported. Name the limit by the opening section's title rather than by a
    number the README does not print. Point at MEASUREMENTS.md.
 14. Layout, from facts.layout.
 15. A one-line footer saying this README was written by

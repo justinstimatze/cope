@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.10.1 (2026-12-28) — "all tests pass" is no longer its own evidence
+
+- **`unverified_done` catches "All tests pass."** The word "pass" counted as
+  proof that something had been run, so the plainest unproven claim went
+  through. "Done.", "I fixed it" and "I've implemented it" are now caught too.
+- **`--setup --card <name>` scores against that card.** It installed the card's
+  style and left the hooks on the built-in card. If you set up with a card, run
+  it again. Running `--setup` with a different card moves the hooks as well.
+- **The end of a reply is logged once.** The check on the next prompt could
+  report a hit that the check at the end of the reply had already reported, so
+  counts in `violations.jsonl` from earlier versions run high.
+- **`buried_handoff` stays quiet in unattended runs**, as documented.
+- **`--setup` handles more settings files.** It crashed on a file holding only
+  `null`, rounded very large integers, and skipped its own hooks when another
+  tool's path contained "cope-gate".
+- **An `@gate` line with no reason is reported when the card loads.** It still
+  applies.
+- **The README and demo pages match the program again.** They listed removed
+  flags, said every voicing rule lives in the card, and did not say that the
+  blind test was run on the full card and not on the compact one.
+
 ## v0.10.0 (2026-12-27) — a card a quarter of the size, and no mid-session reminder
 
 - **The default card is now `claude_compact`.** It adds about 800 tokens to

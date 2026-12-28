@@ -6,7 +6,7 @@ Read [demo/README.md](demo/README.md) first: every file there holds this page wr
 
 ## Voicing and structure
 
-Voicing covers sound of sentences — register, rhythm, diction, place where flair lands. Card carries all of it, so swapping card swaps every word. Structure covers shape of reply as thing reader uses: where decision sits, how reply ends, whether claim of finished work carries anything showing it. Binary holds structure, in `internal/scan`, same rules under every card. Sentence reaching for balanced two-beat fails on sound; reply naming open problem in last paragraph and then stopping leaves "continue" nothing to point at, which fails on shape while sound stays clean. Blind discrimination test measures voicing half, and `MEASUREMENTS.md` carries run.
+Voicing covers sound of sentences — register, rhythm, diction, place where flair lands. Card asks for all of it, so swapping card swaps every word. Checking splits: voicing rules needing more than pattern compile into binary and run under any card not declining them. Structure covers shape of reply as thing reader uses: where decision sits, how reply ends, whether claim of finished work carries anything showing it. Binary holds structure, in `internal/scan`, same rules under every card. Sentence reaching for balanced two-beat fails on sound; reply naming open problem in last paragraph and then stopping leaves "continue" nothing to point at, which fails on shape while sound stays clean. Blind discrimination test measures voicing half, and `MEASUREMENTS.md` carries run.
 
 Card reaches into structure two ways.
 
@@ -24,19 +24,19 @@ Instruction alone still misses phrasing. Global `CLAUDE.md` banning `flip` — n
 
 Third failure sits outside phrasing entirely. Reply ending with nothing for reader to answer costs whole round trip. No instruction bans that, since no habit of wording makes it.
 
-`flip` stands as anecdote about one rule. Claim rests on blind discrimination test: reader sees voice's own description of itself, picks which of two replies came from that voice. Rate and caveats sit in `MEASUREMENTS.md`.
+`flip` stands as anecdote about one rule. Claim rests on blind discrimination test: reader sees voice's own description of itself, picks which of two replies came from that voice. Run used full card with model as reader; compact card has no such run. Rate and caveats sit in `MEASUREMENTS.md`.
 
 ## Install
 
 ```
 go install github.com/justinstimatze/cope/cmd/cope-gate@latest
 cope-gate --setup
-# then: /config -> Output style -> claude_voice
+# then: /config -> Output style -> claude_compact
 ```
 
 `go install` builds binary. `cope-gate --setup` emits output style, wires hooks into `~/.claude/settings.json` with absolute paths, prints one step left. Setup copies settings file to backup first, adds only missing pieces so second run changes nothing, leaves every other key alone including other tools' hooks on same events, and refuses to touch settings file failing to parse; `cope-gate --setup --dry-run` prints what changes and writes nothing.
 
-Last step sits in menu. Pick style under `/config` -> `Output style`. Entry reads `claude_voice`, card's id, not word cope — scan that menu for cope and find nothing. Claude Code v2.1.91 removed standalone `/output-style` command, so `/config` carries it; `"outputStyle": "claude_voice"` in `.claude/settings.local.json` sets same thing.
+Last step sits in menu. Pick style under `/config` -> `Output style`. Entry reads `claude_compact`, card's id, not word cope — scan that menu for cope and find nothing. Claude Code v2.1.91 removed standalone `/output-style` command, so `/config` carries it; `"outputStyle": "claude_compact"` in `.claude/settings.local.json` sets same thing.
 
 Anyone keeping settings file untouched runs `cope-gate --output-style`, which writes loaded card to `~/.claude/output-styles/<card>.md`. `COPE_CARD=<name>` in front emits different card.
 
@@ -60,7 +60,7 @@ Hooks come after. `~/.claude/settings.json`:
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "cope-gate --refresher" }
+          { "type": "command", "command": "cope-gate --catchup" }
         ]
       }
     ],
@@ -76,9 +76,9 @@ Hooks come after. `~/.claude/settings.json`:
 }
 ```
 
-`Stop` buys score on reply after model writes it. `UserPromptSubmit` buys mid-session restatement of rules actually firing, which file written once cannot do. Voice works with neither hook; hooks make measurement half.
+`Stop` buys score on reply after model writes it. `UserPromptSubmit` buys score on close of that reply, which `Stop` cannot see. Voice works with neither hook; hooks make measurement half.
 
-Commands above assume `go install` target directory on PATH inside environment hook runs in. Hook doing nothing silently usually wants absolute path instead. Clone builds with `make install` and needs no effigy checkout, since `card/rules.json` sits committed and compiles into binary.
+Commands above assume `go install` target directory on PATH inside environment hook runs in. Hook doing nothing silently usually wants absolute path instead. Clone builds with `make install` and needs nothing but Go, since the card is embedded as `.effigy` source and translated at startup.
 
 `--inject` remains as superseded delivery for anyone wanting it, and stands down on its own once cope output style runs.
 
@@ -94,9 +94,9 @@ Shortest route without writing card: [demo/README.md](demo/README.md), where eve
 
 ## What hooks add
 
-`Stop` scores reply just written, appends fired rule ids to session's rolling state, and writes one record per violation to log. `UserPromptSubmit` reads that rolling state — not violations log — and injects card items gated on what fires, counts named. Empty history falls back to standing `CONTINUE TEST`. Injection stays quiet until last one ages past `--refresh-every`.
+`Stop` scores reply just written, appends fired rule ids to session's rolling state, and writes one record per violation to log. Claude Code appends reply's last block after `Stop` runs, so `UserPromptSubmit` scores that close on next prompt, reports only what `Stop` missed, and puts nothing else into prompt.
 
-Mid-session text comes from measured output rather than from fixed list. Pasted `CLAUDE.md` cannot do that. One mechanism, no guarantee: A/B run in repo does not separate refresher from no refresher.
+Mid-session reminder used to ride on this hook. Two tests could not tell reminder from no reminder, so reminder is gone.
 
 ## Why effigy notation
 
@@ -134,6 +134,7 @@ Voicing rules compiled into binary:
 - `labelled_opening` — prose paragraph opening on short verbless fragment that rest unpacks; ordinal counts as label. List blocks and paragraphs under twelve words skip, and bolded form skips too — card dropped its `bold_label` rule in July 2026 after blind readers named bold and bullets as things they wanted, so bold opener stays unpoliced on purpose.
 - `paragraph_uniformity` — four or more prose paragraphs whose lengths show coefficient of variation below `--min-cv`.
 - `ask_not_last` — question or request for reader sitting in earlier block while reply carries on past it.
+- `buried_handoff` — a command the reader has to run (a fenced `~/…`, `sudo …` or `! …` line, or an imperative sentence around one in inline code) sitting before the last two blocks.
 - `dangling_end` — open problem named in closing blocks with no question, offer, or explicit all-clear anywhere, leaving "continue" nothing to refer to.
 - `buried_decision` — open problem landing after last question or offer, burying decision point above it.
 - `forked_end` — two or more things to act on in closing blocks with nothing marking which comes first, so answering "continue" means picking one. Sentences opening on "or", questions inside list items and table cells, and bare deference tags like "your call" read as continuing decision above rather than adding another.
@@ -148,8 +149,8 @@ Grouping tells you something usable about implementation. `POSTPROC` pattern mat
 Structure rules vary by lane — by who reads turn, never by card.
 
 - `interactive` — any turn outside loop. Somebody waits at terminal, and ending carries next decision.
-- `loop` — prompt opening turn came from `/loop` or `/goal`, or from sentinel dynamic-pacing loop sends itself. Drops `ask_not_last`, `buried_decision`, `dangling_end`, `forked_end`; adds `unverified_done` and `loop_ask`. Nobody reads yet. Report correctly naming what it left open and then stopping fails three of dropped rules, and question inside it lands in log where next iteration reads it as instruction to itself. Claim check replaces them: report saying work finished states what it ran.
-- `external` — `--pretool` scoring prose external write posts, rather than reply. Drops `ask_not_last`, `buried_decision`, `dangling_end`, `forked_end`, `short_close`. Ticket has reader and no ending they answer, read days later by somebody outside session, which describes condition every surviving rule addresses. `short_close` comes from shipped card's own `@shape` block rather than from binary, and its premise repeats same mismatch one step narrower: short recap of body reader just read in same turn. Document's last section carries real content, so this lane drops it too. Nothing swaps in, where loop lane swapped four for two.
+- `loop` — prompt opening turn came from `/loop` or `/goal`, or from sentinel dynamic-pacing loop sends itself. Drops `ask_not_last`, `buried_handoff`, `buried_decision`, `dangling_end`, `forked_end`; adds `unverified_done` and `loop_ask`. Nobody reads yet. Report correctly naming what it left open and then stopping fails three of dropped rules, and question inside it lands in log where next iteration reads it as instruction to itself. Claim check replaces them: report saying work finished states what it ran.
+- `external` — `--pretool` scoring prose external write posts, rather than reply. Drops `ask_not_last`, `buried_handoff`, `buried_decision`, `dangling_end`, `forked_end`, `short_close`. Ticket has reader and no ending they answer, read days later by somebody outside session, which describes condition every surviving rule addresses. `short_close` comes from shipped card's own `@shape` block rather than from binary, and its premise repeats same mismatch one step narrower: short recap of body reader just read in same turn. Document's last section carries real content, so this lane drops it too. Nothing swaps in, where loop lane swapped five for two.
 
 ### Clusters
 
@@ -161,20 +162,18 @@ Every rule fires alone and knows nothing about others, so report reads as flat l
 
 | flag | default | does |
 | --- | --- | --- |
-| `--ab` | `false` | rotate refresher windows through each variant in turn, record which variant wrote each turn |
-| `--ab-arms` | (empty) | comma-separated variants to rotate through, implies `-ab` (default `inject,hold`; positive runs third) |
-| `--ab-report` | (empty) | read turn log, report how each variant did; `-` reads default path |
 | `--author-docs` | `false` | print prompt for writing this repo's docs: card, introspected facts, sections |
 | `--backfill` | (empty) | score every assistant turn in this transcript, exit |
 | `--block` | `false` | exit 2 on violation whose action reads reject (default warn-only) |
 | `--card` | (empty) | name of installed card to write in, from cards directory; also `$COPE_CARD` |
 | `--card-from-sample` | (empty) | print prompt for writing card from this writing sample; `-` reads stdin |
+| `--card-json` | `false` | print the built-in card as the JSON the gate reads, and exit |
 | `--cards` | `false` | list installed cards with aim each one states, exit |
+| `--catchup` | `false` | `UserPromptSubmit` entry: score the close of the last reply, which the `Stop` hook saw only part of |
 | `--check` | (empty) | score prose file against card, exit; `-` reads stdin; comma-separated for more than one |
 | `--check-lane` | (empty) | score `-check` in given lane: interactive (default), loop, or external |
 | `--describe` | `false` | print card's voice as target to recognise: aim and register, no machinery |
-| `--display` | `false` | MessageDisplay entry: rewrite what reader sees, leave transcript alone |
-| `--display-preview` | `false` | read prose on stdin, print it as `--display` rewrites it |
+| `--docs-hook` | `false` | with `--setup`, also wire the `PostToolUse` entry — off by default because it runs globally, in every project, the moment it is on |
 | `--dry-run` | `false` | with `--setup`, print what changes, write nothing |
 | `--inject` | `false` | print card as prompt text for SessionStart hook |
 | `--json` | `false` | with `-check`, print one JSON object per line instead of prose |
@@ -182,12 +181,10 @@ Every rule fires alone and knows nothing about others, so report reads as flat l
 | `--min-cv` | `0.35` | flag paragraph-length coefficient of variation below this |
 | `--output-style` | `false` | write card to `~/.claude/output-styles` as Claude Code output style, which puts card in system prompt rather than in one turn-zero message |
 | `--output-style-dir` | (empty) | directory to write output style into (default `~/.claude/output-styles`) |
+| `--posttool` | `false` | `PostToolUse` entry: score a `.md` file just written by `Write` or `Edit`, warn-only |
 | `--pretool` | `false` | PreToolUse entry: score prose external write posts, warn-only |
-| `--refresh-every` | `30m0s` | minimum age of last card or refresher injection before refresher fires |
-| `--refresher` | `false` | UserPromptSubmit entry: inject compact reminder once last injection ages |
-| `--render-arm` | (empty) | print mid-session reminder one variant injects, exit |
-| `--render-for` | (empty) | comma-separated rule ids to render `-render-arm` against |
-| `--render-lane` | (empty) | render `-render-arm` as given lane sees it: interactive (default) or loop |
+| `--refresher` | `false` | old name for `--catchup`; the reminder it used to print is gone |
+| `--render` | `false` | print the card as prompt text and exit, whatever output style is active |
 | `--rules` | (empty) | read card from this `.effigy` or `.json` file instead of one built into binary |
 | `--setup` | `false` | emit output style, wire hooks, print one step left |
 | `--version` | `false` | print version, exit |
@@ -196,15 +193,14 @@ Every rule fires alone and knows nothing about others, so report reads as flat l
 
 Three files land, all mode `0600`:
 
-- `$XDG_STATE_HOME/cope/violations.jsonl` — one JSON record per violation, carrying matched text and about 70 characters either side. Log quotes your replies back at you.
-- `$XDG_STATE_HOME/cope/refresher-<session-id>` — empty file whose mtime runs refresher clock.
-- `$XDG_STATE_HOME/cope/session-<session-id>.json` — rolling record mid-session injection draws from: turn count, characters, rule ids fired over 20-turn window. No prose, rule names and counts only.
+- `$XDG_STATE_HOME/cope/violations.jsonl` — one JSON record per violation, carrying matched text and text around it, up to whole paragraph. Log quotes your replies back at you.
+- `$XDG_STATE_HOME/cope/session-<session-id>.json` — rolling record catch-up reads: turn count, characters, rule ids fired over 20-turn window. No prose; phrases sit there as hashes.
 
 ## Editing card
 
-Effigy owns `.effigy` grammar. `make rules` regenerates `card/rules.json` from `card/claude_voice.effigy`, and `make check-rules` runs in CI, so enforced rules and injected rules cannot drift.
+Effigy owns `.effigy` grammar. Binary embeds `.effigy` source and translates it at startup, so enforced rules and injected rules come from one file and cannot drift.
 
-`NEVER` budget stands at 10. Card going over budget gets reported at load rather than dropped in silence. Budget charges against each injection separately, never against card file: one injection prints always-on rules, refresher prints evidence-gated ones, and no code path renders their union — so card holds more `NEVER` rules in total than budget and stays healthy.
+`NEVER` budget stands at 10. Card going over budget gets reported at load rather than dropped in silence. Budget charges against each injection separately, never against card file: one injection prints always-on rules, gated ones render on different path, and no code path renders their union — so card holds more `NEVER` rules in total than budget and stays healthy.
 
 Both card-authored forms take one line each in card header.
 
@@ -235,8 +231,7 @@ Both directions leave card marking its own homework. Decline lowers that card's 
 
 | path | what |
 | --- | --- |
-| `card/claude_voice.effigy` | shipped card, in effigy notation |
-| `card/rules.json` | generated from it; embedded in binary |
+| `card/claude_compact.effigy` | shipped card, in effigy notation |
 | `card/demo/` | other cards, each written to sound like something else |
 | `cmd/cope-gate/` | hook binary |
 | `internal/scan/` | structure rules, card's regex rules, card renderer |
@@ -244,7 +239,7 @@ Both directions leave card marking its own homework. Decline lowers that card's 
 | `internal/transcript/` | Claude Code JSONL reader, and lane each turn ran in |
 | `replay/` | blind-pairs and discrimination harnesses, plus their own README |
 | `demo/` | this README written again under each demo card |
-| `tools/` | card compiler, effigy-backed scorer, cross-project sweep |
+| `tools/` | README generator, effigy-backed scorer, cross-project sweep |
 | `MEASUREMENTS.md` | what ran, on how much text, and what it said |
 
 `tools/generate_readme.py` wrote this README from prompt `cope-gate --author-docs` emits, and `cope-gate --check` checked it.

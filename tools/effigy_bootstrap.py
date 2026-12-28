@@ -1,20 +1,16 @@
 """Locate an effigy checkout and put it on sys.path.
 
-card2json.py and run_postproc.py both need the same three things: a path from
-$EFFIGY_PATH or a sibling checkout, that path importable, and one error message
-naming what to clone when it isn't there. The contract lived in both files and
-drifted once already — the sibling-checkout default landed in one copy before
-the other. adit flagged the duplicate definition and calque flagged the shared
-seam, so it lives here now.
+run_postproc.py needs a path from $EFFIGY_PATH or a sibling checkout, that path
+importable, and an error message naming what to clone when it isn't there.
 
-effigy owns the .effigy grammar and is the only thing that parses it:
+effigy owns the .effigy grammar:
 https://github.com/justinstimatze/effigy
 """
 
 import os
 import sys
 
-# A sibling checkout, which is the layout `make rules` assumes.
+# A sibling checkout.
 DEFAULT_EFFIGY_PATH = "../effigy"
 
 

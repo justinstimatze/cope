@@ -181,8 +181,8 @@ func TestStripActionIsReportedAndDowngraded(t *testing.T) {
 	}
 }
 
-// The fixtures here are condensed from real Opus 5 end-of-turns in the July
-// 2026 publicai sessions — the corpus where "what specifically should we do
+// The fixtures here are condensed from real Opus 5 end-of-turns in July 2026
+// sessions — the corpus where "what specifically should we do
 // next" appeared 14 times as a user follow-up. Each dangling fixture preceded
 // such a re-ask; each clean fixture is the Opus 4.8 ending style from the same
 // projects days earlier, which never drew one.

@@ -42,6 +42,12 @@ type Turn struct {
 	Rules   []string  `json:"rules"`
 	Chars   int       `json:"chars"`
 	Phrases []uint32  `json:"phrases,omitempty"`
+
+	// Final is the hits the Stop pass reported from the reply's final message,
+	// which it reads from the hook payload before the transcript has it. The
+	// catch-up finds the same hits in the finished transcript and has to know
+	// they were already reported. Fingerprints, for the reason Phrases is.
+	Final []uint32 `json:"final,omitempty"`
 }
 
 // Session is the rolling record for one Claude Code session.
@@ -98,6 +104,22 @@ func (s *Session) Record(key string, ruleIDs []string, chars int, now time.Time,
 	if len(s.Recent) > recentTurns {
 		s.Recent = s.Recent[len(s.Recent)-recentTurns:]
 	}
+}
+
+// SetFinal stores the final-message hits already reported for the turn under
+// key. It does nothing when that turn is not the newest.
+func (s *Session) SetFinal(key string, sums []uint32) {
+	if last, ok := s.newest(key); ok {
+		last.Final = sums
+	}
+}
+
+// Final returns what SetFinal stored for the turn under key.
+func (s *Session) Final(key string) []uint32 {
+	if last, ok := s.newest(key); ok {
+		return last.Final
+	}
+	return nil
 }
 
 // newest returns the most recent turn when it carries this key. Only the newest
